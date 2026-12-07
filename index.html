@@ -1101,6 +1101,173 @@
       return false;
     }
 
+    // =========================================================================
+    // MAPEAMENTO AUDITADO DE PESOS UNITÁRIOS (KG) E REGRAS POR GRUPO / CÓDIGO
+    // =========================================================================
+    const PESOS_UNITARIOS_POR_CODIGO = {
+      2149: 12.0,
+      1389: 12.78,
+      1322: 13.0,
+      2283: 13.55,
+      1320: 13.66,
+      1402: 14.08,
+      1323: 14.83,
+      1335: 16.0,
+      1409: 16.25,
+      1341: 18.93,
+      1399: 20.4,
+      1379: 20.5,
+      1383: 22.73,
+      1332: 22.9,
+      1354: 23.089,
+      1406: 23.94,
+      1338: 26.8,
+      1360: 27.2,
+      1356: 29.49,
+      1352: 30.26,
+      1381: 31.0,
+      1403: 31.8,
+      1385: 33.65,
+      1357: 33.65,
+      1416: 33.92,
+      1410: 38.0,
+      1363: 40.0,
+      1382: 49.0,
+      1419: 52.13,
+      1329: 53.6,
+      1386: 54.7,
+      1392: 8.65,
+      1325: 9.7,
+      229: 10.38,
+      231: 11.5,
+      235: 13.2,
+      239: 14.85,
+      232: 16.08,
+      240: 21.78,
+      238: 28.44,
+      251: 5.22,
+      262: 6.24,
+      228: 7.0,
+      234: 9.2,
+      82: 1.85,
+      50: 11.5,
+      66: 11.5,
+      64: 15.18,
+      72: 18.7,
+      81: 2.4,
+      77: 2.88,
+      63: 2.88,
+      75: 23.0,
+      85: 3.5,
+      2203: 3.7,
+      71: 37.98,
+      45: 4.0,
+      78: 4.26,
+      86: 4.98,
+      56: 5.5,
+      2184: 5.7,
+      46: 5.7,
+      51: 6.5,
+      57: 7.14,
+      44: 7.62,
+      52: 8.52,
+      55: 9.48,
+      361: 12.62,
+      363: 14.373,
+      355: 18.24,
+      349: 205.0,
+      2307: 22.33,
+      350: 24.0,
+      346: 24.166,
+      356: 28.0,
+      347: 30.0,
+      343: 32.0,
+      352: 36.5,
+      344: 38.4,
+      348: 45.0,
+      2315: 55.0,
+      362: 9.1,
+      372: 1.1,
+      373: 1.4,
+      376: 1.8,
+      377: 2.1,
+      378: 2.45,
+      379: 2.8,
+      2231: 26.0,
+      380: 3.5,
+      2232: 32.5,
+      2233: 35.0,
+      2229: 37.5,
+      381: 4.2,
+      2230: 43.5,
+      2089: 0.852,
+      2098: 1.32,
+      2103: 1.92,
+      2185: 2.7,
+      934: 0.1,
+      330: 3.25,
+      1317: 4.5,
+      1243: 6.5,
+      382: 14.0,
+      984: 15.0,
+      2145: 15.2,
+      2191: 17.2,
+      124: 13.5,
+      128: 18.3,
+      125: 3.5,
+      121: 6.0,
+      127: 9.5,
+      93: 17.0,
+      94: 4.26,
+      90: 7.62,
+      386: 103.0,
+      429: 137.0,
+      389: 181.5,
+      410: 28.8,
+      406: 38.4,
+      2150: 42.4,
+      2207: 48.0,
+      2210: 48.0,
+      396: 57.0,
+      407: 57.6,
+      426: 76.0,
+      2238: 87.0,
+      427: 91.5,
+      444: 56.5,
+      457: 89.5,
+      1264: 156.0,
+      1265: 216.0,
+      1273: 267.6,
+      1268: 270.0,
+      1274: 303.6,
+      1282: 339.6,
+      1254: 357.6
+    };
+
+    const CODIGOS_BOBINA_GALV_UN = new Set([2231, 2232, 2233, 2229, 2230]);
+
+    function isGrupoSempreUnidade(grupo, produto = '', codigo = 0) {
+      const cod = parseInt(codigo) || 0;
+      if (CODIGOS_BOBINA_GALV_UN.has(cod)) return true;
+      const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
+      const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
+      if (gNorm.includes('TINTA') || pNorm.includes('TINTA ')) return true;
+      if (gNorm.includes('FECHADURA') || pNorm.includes('FECHADURA')) return true;
+      if (gNorm.includes('TRELICA') || pNorm.includes('TRELICA')) return true;
+      if (gNorm.includes('TELHA') || pNorm.includes('TELHA ')) return true;
+      return false;
+    }
+
+    function isGrupoPesoFixo1Kg(grupo, produto = '', codigo = 0) {
+      const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
+      const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
+      if (gNorm.includes('PREGO') || pNorm.includes('PREGO ')) return true;
+      if (gNorm.includes('SOLDA') || pNorm.includes('SOLDA') || pNorm.includes('ELETRODO')) return true;
+      if (gNorm.includes('BOBINA CA 60') || gNorm.includes('BOBINA CA60') || pNorm.includes('BOBINA CA 60') || pNorm.includes('BOBINA CA60')) return true;
+      if (gNorm.includes('ARAME') || pNorm.includes('ARAME ')) return true;
+      return false;
+    }
+
     function isTuboIndustrial(grupo, produto = '') {
       const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
@@ -1110,21 +1277,39 @@
     function isItemQuilo(p) {
       if (!p) return false;
       const cod = parseInt(p.Código || p.codigo) || 0;
+      const grupo = p.Grupo || p.grupo || '';
+      const produto = p.Produto || p.produto || '';
+      if (isGrupoSempreUnidade(grupo, produto, cod)) return false;
+      if (isGrupoPesoFixo1Kg(grupo, produto, cod)) return true;
+      if (PESOS_UNITARIOS_POR_CODIGO[cod] !== undefined) return true;
       if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
-      const gNorm = normalizeText(p.Grupo || p.grupo || '').replace(/[-_]/g, ' ');
-      const pNorm = normalizeText(p.Produto || p.produto || '').replace(/[-_]/g, ' ');
+      const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
+      const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
       const unNorm = normalizeText(p.Unidade || p.un || '');
       if (unNorm === 'KG' || unNorm === 'QUILO' || unNorm === 'ONU') return true;
-      if (gNorm.includes('SOLDAS') || gNorm.includes('SOLDA')) return true;
       if (gNorm.includes('TELAS') || pNorm.includes('TELA ')) return true;
       if (gNorm.includes('COLUNAS') || pNorm.includes('COLUNA ')) return true;
       if (isTuboIndustrial(gNorm, pNorm)) return true;
       return false;
     }
 
-    // Opção 1: Puxa peso unitário do Sankhya se disponível
-    // Opção 2: Para item de quilo, calcula dividindo o peso vendido/saída pela quantidade vendida/saída
     function getPesoUnitarioInfo(p) {
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      const grupo = p.Grupo || p.grupo || '';
+      const produto = p.Produto || p.produto || '';
+
+      if (isGrupoSempreUnidade(grupo, produto, cod)) {
+        return { pesoUnit: null, origem: 'UNIDADE' };
+      }
+
+      if (isGrupoPesoFixo1Kg(grupo, produto, cod)) {
+        return { pesoUnit: 1.0, origem: 'TABELA_1KG' };
+      }
+
+      if (cod > 0 && PESOS_UNITARIOS_POR_CODIGO[cod] !== undefined) {
+        return { pesoUnit: Number(PESOS_UNITARIOS_POR_CODIGO[cod]), origem: 'TABELA_AUDITADA' };
+      }
+
       const sankhyaCandidates = [
         p.PesoUnitarioSankhya, p.pesoUnitarioSankhya,
         p.PesoUnitario, p.pesoUnitario,
@@ -1166,12 +1351,18 @@
     }
 
     function getPesoSaidaEfetivoKg(p) {
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) return 0;
+      if (isGrupoPesoFixo1Kg(p.Grupo, p.Produto, cod)) {
+        const qtd = Number(p.Quantidade) || 0;
+        if (qtd !== 0) return qtd * 1.0;
+      }
       const pesoDireto = Number(p['Peso (kg)']) || 0;
       if (pesoDireto !== 0) return pesoDireto;
       if (isItemQuilo(p)) {
         const pu = getPesoUnitarioKg(p);
         const qtd = Number(p.Quantidade) || 0;
-        if (pu !== null && qtd > 0) return qtd * pu;
+        if (pu !== null && qtd !== 0) return qtd * pu;
       }
       return 0;
     }
@@ -1187,6 +1378,10 @@
     }
 
     function getSaidaReferencia(p) {
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) {
+        return Number(p.Quantidade) || 0;
+      }
       if (isTuboIndustrial(p.Grupo, p.Produto)) {
         const peso = getPesoSaidaEfetivoKg(p);
         if (peso !== 0) return peso;
