@@ -1376,12 +1376,36 @@
       return 0;
     }
 
+    function getEstoqueDisponivelKg(p) {
+      const est = Number(p.Estoque) || 0;
+      if (isTuboIndustrial(p.Grupo, p.Produto)) return est;
+      if (isItemQuilo(p)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0) return est;
+      }
+      return null;
+    }
+
+    function getEstoqueDisponivelUn(p) {
+      const est = Number(p.Estoque) || 0;
+      if (isTuboIndustrial(p.Grupo, p.Produto)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0) return est / pu;
+        return est;
+      }
+      if (isItemQuilo(p)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0) return est / pu;
+      }
+      return est;
+    }
+
     function getEstoqueEfetivoKg(p) {
       const est = Number(p.Estoque) || 0;
       if (isTuboIndustrial(p.Grupo, p.Produto)) return est;
       if (isItemQuilo(p)) {
         const pu = getPesoUnitarioKg(p);
-        if (pu !== null && est !== 0) return est * pu;
+        if (pu !== null && pu > 0) return est;
       }
       return null;
     }
@@ -2285,16 +2309,33 @@
 
           let hasEstoqueAtual = false;
           let estoqueAtual = null;
+          let estoqueAtualKg = null;
+          let estoqueAtualUn = null;
 
-          if (categoriaPlanejamentoAtiva === 'MATERIA_PRIMA') {
-            if (p.codigo > 0 && allProductsByCode[p.codigo] !== undefined) {
-              hasEstoqueAtual = true;
-              estoqueAtual = allProductsByCode[p.codigo].Estoque || 0;
-            }
-          } else {
-            if (p.codigo > 0 && estoqueRevendaMap[p.codigo] !== undefined) {
-              hasEstoqueAtual = true;
-              estoqueAtual = estoqueRevendaMap[p.codigo];
+          const prodAtualObj = (p.codigo > 0 && allProductsByCode[p.codigo]) ? allProductsByCode[p.codigo] : null;
+          const puItem = prodAtualObj ? getPesoUnitarioKg(prodAtualObj) : (PESOS_UNITARIOS_POR_CODIGO[p.codigo] || null);
+          const itemTemPesoUnit = puItem !== null && Number(puItem) > 0;
+          const isUnidadeItem = String(p.un || '').trim().toLowerCase() === 'un' && itemTemPesoUnit && !CODIGOS_MATERIA_PRIMA.has(p.codigo);
+
+          const rawEst = categoriaPlanejamentoAtiva === 'MATERIA_PRIMA'
+            ? (prodAtualObj ? (prodAtualObj.Estoque || 0) : null)
+            : ((p.codigo > 0 && estoqueRevendaMap[p.codigo] !== undefined) ? estoqueRevendaMap[p.codigo] : null);
+
+          if (rawEst !== null) {
+            hasEstoqueAtual = true;
+            if (isUnidadeItem) {
+              // Sankhya informa saldo disponível em KG; converte para unidades dividindo pelo peso unitário da barra/item
+              estoqueAtualKg = Number(rawEst);
+              estoqueAtualUn = Number(rawEst) / Number(puItem);
+              estoqueAtual = estoqueAtualUn;
+            } else if (String(p.un || '').trim().toLowerCase() === 'kg') {
+              estoqueAtualKg = Number(rawEst);
+              estoqueAtualUn = itemTemPesoUnit ? (Number(rawEst) / Number(puItem)) : null;
+              estoqueAtual = Number(rawEst);
+            } else {
+              estoqueAtualUn = Number(rawEst);
+              estoqueAtualKg = itemTemPesoUnit ? (Number(rawEst) * Number(puItem)) : null;
+              estoqueAtual = Number(rawEst);
             }
           }
 
@@ -2631,12 +2672,18 @@
     function formatQtdDisponivel(p) {
       const est = Number(p.Estoque) || 0;
       if (isTuboIndustrial(p.Grupo, p.Produto)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0 && est !== 0) {
+          const estUn = est / pu;
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 2)} un</div></div>`;
+        }
         return formatKG(est);
       }
       if (isItemQuilo(p)) {
-        const estKg = getEstoqueEfetivoKg(p);
-        if (estKg !== null) {
-          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(estKg)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(est, 0)} un</div></div>`;
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0) {
+          const estUn = est !== 0 ? (est / pu) : 0;
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 2)} un</div></div>`;
         }
       }
       return `${formatNum(est, 0)} un`;
@@ -2644,9 +2691,10 @@
 
     function formatQtdDisponivelExport(p) {
       const est = Number(p.Estoque) || 0;
-      return isTuboIndustrial(p.Grupo, p.Produto)
-        ? Number(est.toFixed(3))
-        : Number(est.toFixed(2));
+      if (isTuboIndustrial(p.Grupo, p.Produto) || isItemQuilo(p)) {
+        return Number(est.toFixed(3));
+      }
+      return Number(est.toFixed(2));
     }
 
 function formatPrecoMedio(p) {
@@ -2893,10 +2941,13 @@ function formatPrecoMedio(p) {
 
         const vendaReferencia = getSaidaReferencia(p);
         const vendaDiariaQtd = vendaReferencia / (diasUteisPeriodo || 1);
+        const estoqueReferencia = (isItemQuilo(p) && vendaReferencia === getPesoSaidaEfetivoKg(p))
+          ? (getEstoqueEfetivoKg(p) ?? (p.Estoque || 0))
+          : (p.Estoque || 0);
         if ((p.Estoque || 0) <= 0) {
           p.DiasCobertura = 0;
         } else {
-          p.DiasCobertura = vendaDiariaQtd > 0 ? Math.round(p.Estoque / vendaDiariaQtd) : 999;
+          p.DiasCobertura = vendaDiariaQtd > 0 ? Math.round(estoqueReferencia / vendaDiariaQtd) : 999;
         }
 
         if (p.Faturamento <= 0) {
@@ -3176,8 +3227,12 @@ function enviarParaSimuladorOfertas() {
         groupsMap[gName].weight += (p['Peso (kg)'] || 0);
         groupsMap[gName].skus += 1;
         groupsMap[gName].stockValue += valEst;
-        groupsMap[gName].stockQty += (p.Estoque || 0);
-        groupsMap[gName].soldQty += getSaidaReferencia(p);
+        const vendaRefItem = getSaidaReferencia(p);
+        const estRefItem = (isItemQuilo(p) && vendaRefItem === getPesoSaidaEfetivoKg(p))
+          ? (getEstoqueEfetivoKg(p) ?? (p.Estoque || 0))
+          : (p.Estoque || 0);
+        groupsMap[gName].stockQty += estRefItem;
+        groupsMap[gName].soldQty += vendaRefItem;
       });
       return Object.values(groupsMap)
         .map(g => {
