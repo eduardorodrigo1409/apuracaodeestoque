@@ -1359,6 +1359,63 @@
       return '-';
     }
 
+    function isSaidaEmKgComPesoUnitario(p) {
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) return false;
+      if (isTuboIndustrial(p.Grupo, p.Produto)) return false;
+      if (!isItemQuilo(p)) return false;
+      const pu = getPesoUnitarioKg(p);
+      if (pu === null || pu <= 0) return false;
+      if (isGrupoPesoFixo1Kg(p.Grupo, p.Produto, cod)) return false;
+
+      const qtd = Number(p.Quantidade) || 0;
+      const pesoDireto = Number(p['Peso (kg)']) || 0;
+
+      // No Sankhya, para itens controlados em kg com peso unitário cadastrado (como barras/vergalhões),
+      // a saída vem em kg (quando há peso informado, ou quando a quantidade coincide com o peso em kg).
+      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.001) {
+        return true;
+      }
+      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) >= 0.001) {
+        // Caso a quantidade já venha em kg na planilha e o peso também venha em kg
+        if (Math.abs(qtd - pesoDireto) < Math.max(1, pesoDireto * 0.02)) {
+          return true;
+        }
+      }
+      // Quando o Sankhya exporta a saída em kg na coluna de quantidade/peso para item de barra/peso unitário:
+      if (qtd !== 0 && pesoDireto === 0) {
+        return true;
+      }
+      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.01) {
+        return true;
+      }
+      return false;
+    }
+
+    function getQtdSaidaEfetivaUn(p) {
+      const qtd = Number(p.Quantidade) || 0;
+      if (qtd === 0) return 0;
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod) || isTuboIndustrial(p.Grupo, p.Produto)) {
+        return qtd;
+      }
+      if (isItemQuilo(p) && !isGrupoPesoFixo1Kg(p.Grupo, p.Produto, cod)) {
+        const pu = getPesoUnitarioKg(p);
+        const pesoDireto = Number(p['Peso (kg)']) || 0;
+        if (pu !== null && pu > 0) {
+          // Se veio em kg (ex: quantidade igual ao peso em kg ou saída em kg), converte kg -> un dividindo pelo peso da barra
+          if (pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.01) {
+            return qtd / pu;
+          }
+          // Se a saída veio em kg sem coluna de peso, converte para unidades dividindo pelo peso unitário
+          if (pesoDireto === 0) {
+            return qtd / pu;
+          }
+        }
+      }
+      return qtd;
+    }
+
     function getPesoSaidaEfetivoKg(p) {
       const cod = parseInt(p.Código || p.codigo) || 0;
       if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) return 0;
@@ -1369,9 +1426,8 @@
       const pesoDireto = Number(p['Peso (kg)']) || 0;
       if (pesoDireto !== 0) return pesoDireto;
       if (isItemQuilo(p)) {
-        const pu = getPesoUnitarioKg(p);
         const qtd = Number(p.Quantidade) || 0;
-        if (pu !== null && qtd !== 0) return qtd * pu;
+        if (qtd !== 0) return qtd;
       }
       return 0;
     }
@@ -2660,8 +2716,8 @@
         const val = peso !== 0 ? peso : (Number(p.Quantidade) || 0);
         return val !== 0 ? formatKG(val) : '-';
       }
-      const qtd = p.Quantidade || 0;
-      return qtd !== 0 ? `${formatNum(qtd, 0)} un` : '-';
+      const qtdUn = getQtdSaidaEfetivaUn(p);
+      return qtdUn !== 0 ? `${formatNum(qtdUn, 2)} un` : '-';
     }
 
     function formatPesoVendido(p) {
@@ -3689,7 +3745,7 @@ function enviarParaSimuladorOfertas() {
         return {
           'Posição': item['Posição'] || idx + 1, 'Código': item.Código || '', 'Produto': item.Produto, 'Grupo': item.Grupo,
           'Saídas (R$)': Number((item.Faturamento || 0).toFixed(2)),
-          'Qtd Saída (Un)': Number((item.Quantidade || 0).toFixed(2)),
+          'Qtd Saída (Un)': Number(getQtdSaidaEfetivaUn(item).toFixed(2)),
           'Peso Saída (kg)': Number(pSaidaKg.toFixed(3)),
           'Peso Unitário (kg)': pu !== null ? Number(pu.toFixed(4)) : '',
           'Custo Unitário': formatPrecoMedioTexto(item),
