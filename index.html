@@ -1255,6 +1255,50 @@
 
     const CODIGOS_BOBINA_GALV_UN = new Set([2231, 2232, 2233, 2229, 2230]);
 
+    const PESOS_CUSTOM_STORAGE_KEY = 'sankhya_pesos_unitarios_custom_v1';
+    let pesosUnitariosCustom = {};
+
+    function carregarPesosCustomLocal() {
+      try {
+        const raw = localStorage.getItem(PESOS_CUSTOM_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            pesosUnitariosCustom = parsed;
+          }
+        }
+      } catch (e) {
+        pesosUnitariosCustom = {};
+      }
+    }
+
+    function salvarPesosCustomLocal() {
+      try {
+        localStorage.setItem(PESOS_CUSTOM_STORAGE_KEY, JSON.stringify(pesosUnitariosCustom));
+      } catch (e) {}
+    }
+
+    async function salvarPesosCustomNoFirebase() {
+      salvarPesosCustomLocal();
+      try {
+        await db.collection('dashboard_superaco').doc('pesos_unitarios_custom').set({
+          updatedAt: new Date().toISOString(),
+          pesos: pesosUnitariosCustom
+        });
+      } catch (err) {
+        console.warn('Não foi possível sincronizar pesos customizados no Firebase:', err);
+      }
+    }
+
+    function getPesoUnitarioCustom(cod) {
+      const codeNum = parseInt(cod) || 0;
+      if (codeNum <= 0) return null;
+      const val = Number(pesosUnitariosCustom[codeNum]);
+      return Number.isFinite(val) && val > 0 ? val : null;
+    }
+
+    carregarPesosCustomLocal();
+
     function isGrupoSempreUnidade(grupo, produto = '', codigo = 0) {
       const cod = parseInt(codigo) || 0;
       if (CODIGOS_BOBINA_GALV_UN.has(cod)) return true;
@@ -1290,6 +1334,7 @@
       const produto = p.Produto || p.produto || '';
       if (isGrupoSempreUnidade(grupo, produto, cod)) return false;
       if (isGrupoPesoFixo1Kg(grupo, produto, cod)) return true;
+      if (getPesoUnitarioCustom(cod) !== null) return true;
       if (PESOS_UNITARIOS_POR_CODIGO[cod] !== undefined) return true;
       if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
       const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
@@ -1306,6 +1351,11 @@
       const cod = parseInt(p.Código || p.codigo) || 0;
       const grupo = p.Grupo || p.grupo || '';
       const produto = p.Produto || p.produto || '';
+
+      const pesoCustom = getPesoUnitarioCustom(cod);
+      if (pesoCustom !== null) {
+        return { pesoUnit: pesoCustom, origem: 'MANUAL' };
+      }
 
       if (isGrupoSempreUnidade(grupo, produto, cod)) {
         return { pesoUnit: null, origem: 'UNIDADE' };
@@ -1925,6 +1975,12 @@
     async function carregarDadosDoFirebase() {
       try {
         atualizarStatusFirebase('Carregando dados da nuvem...', 'amber');
+
+        const docPesos = await db.collection('dashboard_superaco').doc('pesos_unitarios_custom').get();
+        if (docPesos.exists && docPesos.data() && docPesos.data().pesos) {
+          pesosUnitariosCustom = { ...docPesos.data().pesos, ...pesosUnitariosCustom };
+          salvarPesosCustomLocal();
+        }
 
         const docHist = await db.collection('dashboard_superaco').doc('historico_consolidado').get();
         if (docHist.exists) {
@@ -3617,6 +3673,78 @@ function enviarParaSimuladorOfertas() {
       XLSX.writeFile(wb, 'Relatorio_Baixo_Giro_Compras.xlsx');
     }
 
+    async function atualizarPesoUnitarioManual(cod, rawValue) {
+      const codeNum = parseInt(cod) || 0;
+      if (codeNum <= 0) return;
+
+      const trimmed = String(rawValue ?? '').trim();
+      if (!trimmed || trimmed === '-') {
+        delete pesosUnitariosCustom[codeNum];
+        await salvarPesosCustomNoFirebase();
+        aplicarFiltrosBase(false, false);
+        renderHistoricoView();
+        mostrarToastCompra(`Peso unitário do SKU ${codeNum} restaurado ao padrão.`);
+        return;
+      }
+
+      const parsed = parseNumericValue(trimmed);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        alert('Informe um peso unitário maior que zero (ex: 4,25 ou 12.500).');
+        renderProductsTable(currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts);
+        return;
+      }
+
+      pesosUnitariosCustom[codeNum] = Number(parsed.toFixed(4));
+      await salvarPesosCustomNoFirebase();
+      aplicarFiltrosBase(false, false);
+      renderHistoricoView();
+      mostrarToastCompra(`Peso unitário do SKU ${codeNum} atualizado para ${parsed.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg.`);
+    }
+
+    function renderPesoUnitarioEditavel(p) {
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      const info = getPesoUnitarioInfo(p);
+      const valNum = (info.pesoUnit !== null && Number.isFinite(info.pesoUnit) && info.pesoUnit > 0)
+        ? info.pesoUnit.toFixed(3).replace('.', ',')
+        : '';
+
+      if (cod <= 0) {
+        return formatPesoUnitario(p);
+      }
+
+      const isManual = info.origem === 'MANUAL';
+      const isSankhya = info.origem === 'SANKHYA';
+      const badgeClass = isManual
+        ? 'border-amber-400/60 bg-amber-500/10 text-amber-200'
+        : 'border-brand-border bg-brand-bg/90 text-indigo-200 hover:border-indigo-400/60';
+
+      const tagHtml = isManual
+        ? '<span class="text-[9px] text-amber-300 font-bold" title="Editado manualmente">(M)</span>'
+        : (isSankhya ? '<span class="text-[9px] text-emerald-400/80" title="Informado pelo Sankhya">(S)</span>' : '');
+
+      const resetBtnHtml = isManual
+        ? `<button type="button" onclick="atualizarPesoUnitarioManual(${cod}, '')" title="Restaurar peso padrão" class="text-[10px] text-brand-muted hover:text-rose-400 transition px-1">×</button>`
+        : '';
+
+      return `
+        <div class="inline-flex items-center justify-end gap-1">
+          <input
+            type="text"
+            inputmode="decimal"
+            value="${valNum}"
+            placeholder="-"
+            title="Clique para editar o peso unitário (kg) e pressione Enter ou saia do campo"
+            onkeydown="if(event.key==='Enter'){this.blur();}"
+            onblur="atualizarPesoUnitarioManual(${cod}, this.value)"
+            class="w-20 text-right font-mono text-xs px-1.5 py-0.5 rounded border focus:outline-none focus:border-cyan-400 transition ${badgeClass}"
+          >
+          <span class="text-[10px] text-brand-muted">kg</span>
+          ${tagHtml}
+          ${resetBtnHtml}
+        </div>
+      `;
+    }
+
     function renderProductsTable(products) {
       currentDisplayedProducts = products;
       const tbody = document.getElementById('productsTableBody');
@@ -3629,7 +3757,7 @@ function enviarParaSimuladorOfertas() {
           <td class="py-3 px-3 text-right font-bold text-emerald-400">${formatBRL(p.Faturamento)}</td>
           <td class="py-3 px-3 text-right font-mono text-indigo-300 font-semibold">${formatUnidadesVendidas(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-cyan-400">${formatPesoVendido(p)}</td>
-          <td class="py-3 px-3 text-right font-mono text-indigo-200">${formatPesoUnitario(p)}</td>
+          <td class="py-3 px-3 text-right font-mono text-indigo-200">${renderPesoUnitarioEditavel(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-amber-300">${formatPrecoMedio(p)}</td>
           <td class="py-3 px-3 text-right font-mono">${formatQtdDisponivel(p)}</td>
           <td class="py-3 px-3 text-right font-bold ${p.DiasCobertura < 15 ? 'text-rose-400' : 'text-emerald-400'}">${p.Estoque <= 0 ? '0 dias' : (p.DiasCobertura === 999 ? 'Sem Giro' : p.DiasCobertura + ' dias')}</td>
