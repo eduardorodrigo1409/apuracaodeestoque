@@ -766,7 +766,36 @@
               <p class="text-xs text-brand-muted">Considerando exclusivamente os locais <b>GALPÃO</b> e <b>ACESSÓRIOS</b> (coluna DISPONÍVEL).</p>
             </div>
             
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex flex-wrap items-center gap-2.5 bg-brand-bg border border-rose-500/40 rounded-lg px-3 py-1.5">
+                <label for="deadstockDiasSlider" class="text-[11px] font-semibold text-rose-300 whitespace-nowrap flex items-center gap-1">
+                  <i class="fa-solid fa-sliders text-[10px]"></i> Sem venda há:
+                </label>
+                <input
+                  type="range"
+                  id="deadstockDiasSlider"
+                  min="15"
+                  max="180"
+                  step="5"
+                  value="60"
+                  oninput="ativarReguaDiasEstoqueParado(this.value)"
+                  class="w-28 sm:w-32 accent-rose-500 cursor-pointer"
+                  title="Arraste para definir quantos dias sem venda considerar"
+                >
+                <span id="deadstockDiasBadge" class="bg-rose-500/20 text-rose-200 border border-rose-500/40 text-[11px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">
+                  60 dias
+                </span>
+                <button
+                  type="button"
+                  id="btnDeadstockPeriodoAtual"
+                  onclick="usarPeriodoPlanilhaEstoqueParado()"
+                  class="text-[10px] font-semibold px-2 py-0.5 rounded bg-brand-card hover:bg-rose-500/20 text-brand-muted hover:text-rose-200 border border-brand-border transition whitespace-nowrap"
+                  title="Alternar para usar exatamente o período da planilha atual"
+                >
+                  Planilha Atual
+                </button>
+              </div>
+
               <select id="deadstockRangeFilter" onchange="filterDeadstockByRange(this.value)" class="bg-brand-bg border border-brand-border text-white text-xs rounded-lg px-3 py-1.5 focus:border-rose-500">
                 <option value="ALL">Todas as Faixas de Valor</option>
                 <option value="HIGH">Acima de R$ 10.000 (Crítico)</option>
@@ -3073,8 +3102,7 @@ function formatPrecoMedio(p) {
         }
       });
 
-      deadstockList = parsedList.filter(p => p.Estoque > 0 && p.Faturamento <= 0);
-      deadstockList.sort((a, b) => b.ValorEstoque - a.ValorEstoque);
+      deadstockList = calcularListaEstoqueParado(parsedList);
       displayedDeadstockList = [...deadstockList];
 
       rawProducts = parsedList;
@@ -3401,6 +3429,124 @@ function enviarParaSimuladorOfertas() {
       renderProductsTable(activeFilteredProducts);
       updateCharts();
       updateInsights();
+    }
+
+    let deadstockModoAtualPlanilha = true;
+    let deadstockDiasSemVenda = 60;
+
+    function atualizarBadgeReguaEstoqueParado() {
+      const badgeEl = document.getElementById('deadstockDiasBadge');
+      const btnAtualEl = document.getElementById('btnDeadstockPeriodoAtual');
+      if (!badgeEl) return;
+
+      if (deadstockModoAtualPlanilha) {
+        badgeEl.textContent = 'Planilha Atual';
+        badgeEl.className = 'bg-slate-500/20 text-slate-200 border border-slate-500/40 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap';
+        if (btnAtualEl) {
+          btnAtualEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40 transition whitespace-nowrap';
+        }
+      } else {
+        badgeEl.textContent = `${deadstockDiasSemVenda} dias`;
+        badgeEl.className = 'bg-rose-500/20 text-rose-200 border border-rose-500/40 text-[11px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap';
+        if (btnAtualEl) {
+          btnAtualEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded bg-brand-card hover:bg-rose-500/20 text-brand-muted hover:text-rose-200 border border-brand-border transition whitespace-nowrap';
+        }
+      }
+    }
+
+    function ativarReguaDiasEstoqueParado(val) {
+      deadstockDiasSemVenda = parseInt(val, 10) || 60;
+      deadstockModoAtualPlanilha = false;
+      atualizarBadgeReguaEstoqueParado();
+      recalcularEstoqueParadoPorPeriodo();
+    }
+
+    function usarPeriodoPlanilhaEstoqueParado() {
+      deadstockModoAtualPlanilha = true;
+      atualizarBadgeReguaEstoqueParado();
+      recalcularEstoqueParadoPorPeriodo();
+    }
+
+    function getMesesJanelaDias(dias) {
+      const nDias = parseInt(dias, 10) || 0;
+      if (nDias <= 0) return null;
+      const mesesCount = Math.max(1, Math.ceil(nDias / 30));
+      const dataFimEl = document.getElementById('dataFinalInput');
+      const refStr = (dataFimEl && dataFimEl.value) ? dataFimEl.value : new Date().toISOString().slice(0, 10);
+      const [yStr, mStr] = refStr.split('-');
+      let year = parseInt(yStr, 10) || new Date().getFullYear();
+      let month = parseInt(mStr, 10) || (new Date().getMonth() + 1);
+
+      const mesesSet = new Set();
+      for (let i = 0; i < mesesCount; i++) {
+        const ym = `${year}-${String(month).padStart(2, '0')}`;
+        mesesSet.add(ym);
+        month -= 1;
+        if (month < 1) {
+          month = 12;
+          year -= 1;
+        }
+      }
+      return mesesSet;
+    }
+
+    function calcularListaEstoqueParado(baseProducts) {
+      const fonteList = Array.isArray(baseProducts) && baseProducts.length > 0 ? baseProducts : rawProducts;
+      if (!fonteList || fonteList.length === 0) return [];
+
+      let lista = [];
+      if (deadstockModoAtualPlanilha) {
+        lista = fonteList.filter(p => (p.Estoque || 0) > 0 && (p.Faturamento || 0) <= 0);
+      } else {
+        const mesesJanela = getMesesJanelaDias(deadstockDiasSemVenda);
+        const vendidosNoPeriodo = new Set();
+
+        fonteList.forEach(p => {
+          if ((p.Faturamento || 0) > 0 || (p.Quantidade || 0) > 0 || (p['Peso (kg)'] || 0) > 0) {
+            const cod = parseInt(p.Código) || 0;
+            if (cod > 0) vendidosNoPeriodo.add(`COD_${cod}`);
+            if (p.Produto) vendidosNoPeriodo.add(`PROD_${normalizeText(p.Produto)}`);
+          }
+        });
+
+        (historicoData.produtosMes || []).forEach(pm => {
+          const mes = String(pm.mes || '').trim();
+          if (!mesesJanela || !mesesJanela.has(mes)) return;
+          const temSaida = (Number(pm.faturamento) || 0) > 0 || (Number(pm.qtd) || 0) > 0;
+          if (!temSaida) return;
+          const cod = parseInt(pm.codigo) || 0;
+          if (cod > 0) vendidosNoPeriodo.add(`COD_${cod}`);
+          if (pm.produto) vendidosNoPeriodo.add(`PROD_${normalizeText(pm.produto)}`);
+        });
+
+        lista = fonteList.filter(p => {
+          if ((p.Estoque || 0) <= 0) return false;
+          const cod = parseInt(p.Código) || 0;
+          const byCod = cod > 0 && vendidosNoPeriodo.has(`COD_${cod}`);
+          const byProd = p.Produto && vendidosNoPeriodo.has(`PROD_${normalizeText(p.Produto)}`);
+          return !byCod && !byProd;
+        });
+      }
+
+      lista.sort((a, b) => (b.ValorEstoque || 0) - (a.ValorEstoque || 0));
+      return lista;
+    }
+
+    function recalcularEstoqueParadoPorPeriodo() {
+      deadstockList = calcularListaEstoqueParado(rawProducts);
+      const rangeVal = document.getElementById('deadstockRangeFilter')
+        ? document.getElementById('deadstockRangeFilter').value
+        : 'ALL';
+
+      const totalDeadstockVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
+      const kpiValEl = document.getElementById('kpi-estoque-parado-val');
+      const kpiQtdEl = document.getElementById('kpi-estoque-parado-qtd');
+      const tabCntEl = document.getElementById('tab-count-deadstock');
+      if (kpiValEl) kpiValEl.innerText = formatBRL(totalDeadstockVal);
+      if (kpiQtdEl) kpiQtdEl.innerText = `${deadstockList.length} SKUs sem Giro`;
+      if (tabCntEl) tabCntEl.innerText = deadstockList.length;
+
+      filterDeadstockByRange(rangeVal);
     }
 
     function filterDeadstockByRange(range) {
