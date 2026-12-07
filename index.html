@@ -2717,7 +2717,7 @@
         return val !== 0 ? formatKG(val) : '-';
       }
       const qtdUn = getQtdSaidaEfetivaUn(p);
-      return qtdUn !== 0 ? `${formatNum(qtdUn, 2)} un` : '-';
+      return qtdUn !== 0 ? `${formatNum(Math.round(qtdUn), 0)} un` : '-';
     }
 
     function formatPesoVendido(p) {
@@ -2730,16 +2730,16 @@
       if (isTuboIndustrial(p.Grupo, p.Produto)) {
         const pu = getPesoUnitarioKg(p);
         if (pu !== null && pu > 0 && est !== 0) {
-          const estUn = est / pu;
-          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 2)} un</div></div>`;
+          const estUn = Math.round(est / pu);
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
         }
         return formatKG(est);
       }
       if (isItemQuilo(p)) {
         const pu = getPesoUnitarioKg(p);
         if (pu !== null && pu > 0) {
-          const estUn = est !== 0 ? (est / pu) : 0;
-          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 2)} un</div></div>`;
+          const estUn = est !== 0 ? Math.round(est / pu) : 0;
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
         }
       }
       return `${formatNum(est, 0)} un`;
@@ -3745,7 +3745,7 @@ function enviarParaSimuladorOfertas() {
         return {
           'Posição': item['Posição'] || idx + 1, 'Código': item.Código || '', 'Produto': item.Produto, 'Grupo': item.Grupo,
           'Saídas (R$)': Number((item.Faturamento || 0).toFixed(2)),
-          'Qtd Saída (Un)': Number(getQtdSaidaEfetivaUn(item).toFixed(2)),
+          'Qtd Saída (Un)': Math.round(getQtdSaidaEfetivaUn(item)),
           'Peso Saída (kg)': Number(pSaidaKg.toFixed(3)),
           'Peso Unitário (kg)': pu !== null ? Number(pu.toFixed(4)) : '',
           'Custo Unitário': formatPrecoMedioTexto(item),
