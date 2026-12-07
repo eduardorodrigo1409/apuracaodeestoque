@@ -3507,11 +3507,7 @@ function enviarParaSimuladorOfertas() {
           <td class="py-3 px-3 font-semibold text-white">${p.Produto}</td>
           <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
           <td class="py-3 px-3 text-right font-bold text-emerald-400">${formatBRL(p.Faturamento)}</td>
-          <td class="py-3 px-3 text-right font-mono text-indigo-300 font-semibold">${
-            isItemQuilo(p) && getPesoSaidaEfetivoKg(p) !== 0
-              ? `<div class="leading-tight"><div>${formatKG(getPesoSaidaEfetivoKg(p))}</div><div class="text-[10px] text-brand-muted font-normal">${formatUnidadesVendidas(p)}</div></div>`
-              : formatUnidadesVendidas(p)
-          }</td>
+          <td class="py-3 px-3 text-right font-mono text-indigo-300 font-semibold">${formatUnidadesVendidas(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-cyan-400">${formatPesoVendido(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-indigo-200">${formatPesoUnitario(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-amber-300">${formatPrecoMedio(p)}</td>
