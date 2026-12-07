@@ -929,6 +929,7 @@
                   <th class="py-3 px-3 text-right">Saídas (R$)</th>
                   <th class="py-3 px-3 text-right">Qtd Saída (Un)</th>
                   <th class="py-3 px-3 text-right">Peso Saída (kg)</th>
+                  <th class="py-3 px-3 text-right">Peso Unit. (kg)</th>
                   <th class="py-3 px-3 text-right">Custo Unit.</th>
                   <th class="py-3 px-3 text-right">Qtd Disponível</th>
                   <th class="py-3 px-3 text-right">Cobertura (Dias)</th>
@@ -1106,11 +1107,94 @@
       return gNorm.includes('TUBO INDUSTRIAL') || pNorm.includes('TUBO INDUSTRIAL');
     }
 
+    function isItemQuilo(p) {
+      if (!p) return false;
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
+      const gNorm = normalizeText(p.Grupo || p.grupo || '').replace(/[-_]/g, ' ');
+      const pNorm = normalizeText(p.Produto || p.produto || '').replace(/[-_]/g, ' ');
+      const unNorm = normalizeText(p.Unidade || p.un || '');
+      if (unNorm === 'KG' || unNorm === 'QUILO' || unNorm === 'ONU') return true;
+      if (gNorm.includes('SOLDAS') || gNorm.includes('SOLDA')) return true;
+      if (gNorm.includes('TELAS') || pNorm.includes('TELA ')) return true;
+      if (gNorm.includes('COLUNAS') || pNorm.includes('COLUNA ')) return true;
+      if (isTuboIndustrial(gNorm, pNorm)) return true;
+      return false;
+    }
+
+    // Opção 1: Puxa peso unitário do Sankhya se disponível
+    // Opção 2: Para item de quilo, calcula dividindo o peso vendido/saída pela quantidade vendida/saída
+    function getPesoUnitarioInfo(p) {
+      const sankhyaCandidates = [
+        p.PesoUnitarioSankhya, p.pesoUnitarioSankhya,
+        p.PesoUnitario, p.pesoUnitario,
+        p.PesoUnit, p.peso_unit, p.PESOUNIT,
+        p.FatorKg, p.fatorKg
+      ];
+      for (const c of sankhyaCandidates) {
+        const n = Number(c);
+        if (Number.isFinite(n) && n > 0) {
+          return { pesoUnit: n, origem: 'SANKHYA' };
+        }
+      }
+
+      const pesoSaida = Number(p['Peso (kg)'] ?? p.PesoSaida ?? p.pesoSaida ?? 0) || 0;
+      const qtdSaida = Number(p.Quantidade ?? p.QtdSaida ?? p.qtdSaida ?? 0) || 0;
+
+      if (isItemQuilo(p) && pesoSaida > 0 && qtdSaida > 0) {
+        return { pesoUnit: pesoSaida / qtdSaida, origem: 'CALCULO_VENDA' };
+      }
+
+      if (p.PesoUnitarioFallback && Number(p.PesoUnitarioFallback) > 0) {
+        return { pesoUnit: Number(p.PesoUnitarioFallback), origem: 'FALLBACK' };
+      }
+
+      return { pesoUnit: null, origem: 'SEM_DADO' };
+    }
+
+    function getPesoUnitarioKg(p) {
+      return getPesoUnitarioInfo(p).pesoUnit;
+    }
+
+    function formatPesoUnitario(p) {
+      const info = getPesoUnitarioInfo(p);
+      if (info.pesoUnit !== null && Number.isFinite(info.pesoUnit) && info.pesoUnit > 0) {
+        const tag = info.origem === 'SANKHYA' ? ' <span class="text-[9px] text-emerald-400/80">(S)</span>' : '';
+        return `${info.pesoUnit.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg${tag}`;
+      }
+      return '-';
+    }
+
+    function getPesoSaidaEfetivoKg(p) {
+      const pesoDireto = Number(p['Peso (kg)']) || 0;
+      if (pesoDireto !== 0) return pesoDireto;
+      if (isItemQuilo(p)) {
+        const pu = getPesoUnitarioKg(p);
+        const qtd = Number(p.Quantidade) || 0;
+        if (pu !== null && qtd > 0) return qtd * pu;
+      }
+      return 0;
+    }
+
+    function getEstoqueEfetivoKg(p) {
+      const est = Number(p.Estoque) || 0;
+      if (isTuboIndustrial(p.Grupo, p.Produto)) return est;
+      if (isItemQuilo(p)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && est !== 0) return est * pu;
+      }
+      return null;
+    }
+
     function getSaidaReferencia(p) {
       if (isTuboIndustrial(p.Grupo, p.Produto)) {
-        const peso = Number(p['Peso (kg)']) || 0;
+        const peso = getPesoSaidaEfetivoKg(p);
         if (peso !== 0) return peso;
         return Number(p.Quantidade) || 0;
+      }
+      if (isItemQuilo(p)) {
+        const pesoKg = getPesoSaidaEfetivoKg(p);
+        if (pesoKg !== 0) return pesoKg;
       }
       return Number(p.Quantidade) || 0;
     }
@@ -2336,14 +2420,20 @@
     }
 
     function formatPesoVendido(p) {
-      const peso = p['Peso (kg)'] || 0;
+      const peso = getPesoSaidaEfetivoKg(p);
       return peso !== 0 ? formatKG(peso) : '-';
     }
 
-        function formatQtdDisponivel(p) {
+    function formatQtdDisponivel(p) {
       const est = Number(p.Estoque) || 0;
       if (isTuboIndustrial(p.Grupo, p.Produto)) {
         return formatKG(est);
+      }
+      if (isItemQuilo(p)) {
+        const estKg = getEstoqueEfetivoKg(p);
+        if (estKg !== null) {
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(estKg)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(est, 0)} un</div></div>`;
+        }
       }
       return `${formatNum(est, 0)} un`;
     }
@@ -2661,7 +2751,7 @@ function formatPrecoMedio(p) {
             const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1;
-            let colPeso = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
+            let colPeso = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
             let colCMV = -1, colValorEstoque = -1, colLocal = -1;
             let headerRowIdx = -1;
 
@@ -2680,7 +2770,8 @@ function formatPrecoMedio(p) {
                 if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod')) colGrupo = c;
                 if (val.includes('faturam') || val.includes('venda') || val.includes('receit') || val.includes('total r$') || val.includes('vlr') || val === 'valor') colFat = c;
                 if (val === 'quantidade' || val.includes('qtd') || val.includes('qtde')) colQtd = c;
-                if (val.includes('peso')) colPeso = c;
+                if (val.includes('peso unit') || val.includes('peso_unit') || val.includes('pesounit') || val.includes('peso medio') || val.includes('peso med')) colPesoUnit = c;
+                else if (val.includes('peso')) colPeso = c;
                 if ((val === 'local' || val.includes('descr. local')) && !val.includes('cod')) colLocal = c;
 
                 if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) colEstoque = c;
@@ -2742,6 +2833,7 @@ function formatPrecoMedio(p) {
 
               const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
               const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
+              const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
               const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
               const est = colEstoque !== -1 ? parseNumericValue(row[colEstoque]) : 0;
               const custo = colCusto !== -1 ? parseNumericValue(row[colCusto]) : 0;
@@ -2760,6 +2852,7 @@ function formatPrecoMedio(p) {
                   Faturamento: fat,
                   Quantidade: qtd,
                   'Peso (kg)': peso,
+                  PesoUnitarioSankhya: pesoUnitSankhya > 0 ? pesoUnitSankhya : null,
                   Estoque: est,
                   CustoPosicao: custo,
                   CustoVenda: custoVenda || cmvUnit,
@@ -2774,6 +2867,7 @@ function formatPrecoMedio(p) {
                 itemMap[key].Faturamento += fat;
                 itemMap[key].Quantidade += qtd;
                 itemMap[key]['Peso (kg)'] += peso;
+                if (pesoUnitSankhya > 0) itemMap[key].PesoUnitarioSankhya = pesoUnitSankhya;
 
                 if (!somenteMateriaPrima) {
                   itemMap[key].SomenteMateriaPrima = false;
@@ -3218,8 +3312,13 @@ function enviarParaSimuladorOfertas() {
           <td class="py-3 px-3 font-semibold text-white">${p.Produto}</td>
           <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
           <td class="py-3 px-3 text-right font-bold text-emerald-400">${formatBRL(p.Faturamento)}</td>
-          <td class="py-3 px-3 text-right font-mono text-indigo-300 font-semibold">${formatUnidadesVendidas(p)}</td>
+          <td class="py-3 px-3 text-right font-mono text-indigo-300 font-semibold">${
+            isItemQuilo(p) && getPesoSaidaEfetivoKg(p) !== 0
+              ? `<div class="leading-tight"><div>${formatKG(getPesoSaidaEfetivoKg(p))}</div><div class="text-[10px] text-brand-muted font-normal">${formatUnidadesVendidas(p)}</div></div>`
+              : formatUnidadesVendidas(p)
+          }</td>
           <td class="py-3 px-3 text-right font-mono text-cyan-400">${formatPesoVendido(p)}</td>
+          <td class="py-3 px-3 text-right font-mono text-indigo-200">${formatPesoUnitario(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-amber-300">${formatPrecoMedio(p)}</td>
           <td class="py-3 px-3 text-right font-mono">${formatQtdDisponivel(p)}</td>
           <td class="py-3 px-3 text-right font-bold ${p.DiasCobertura < 15 ? 'text-rose-400' : 'text-emerald-400'}">${p.Estoque <= 0 ? '0 dias' : (p.DiasCobertura === 999 ? 'Sem Giro' : p.DiasCobertura + ' dias')}</td>
@@ -3328,16 +3427,23 @@ function enviarParaSimuladorOfertas() {
 
     function exportToExcel() {
       if (!activeFilteredProducts || activeFilteredProducts.length === 0) return;
-      const rows = activeFilteredProducts.map((item, idx) => ({
-        'Posição': item['Posição'] || idx + 1, 'Código': item.Código || '', 'Produto': item.Produto, 'Grupo': item.Grupo,
-        'Saídas (R$)': Number((item.Faturamento || 0).toFixed(2)),
-        'Qtd Saída (Un)': Number((item.Quantidade || 0).toFixed(2)),
-        'Peso Saída (kg)': Number((item['Peso (kg)'] || 0).toFixed(2)),
-        'Custo Unitário': formatPrecoMedioTexto(item),
-        'Qtd Disponível': formatQtdDisponivelExport(item),
-        'Cobertura (Dias)': item.DiasCobertura,
-        'Prioridade': item.CurvaABC || 'Curva C'
-      }));
+      const rows = activeFilteredProducts.map((item, idx) => {
+        const pu = getPesoUnitarioKg(item);
+        const pSaidaKg = getPesoSaidaEfetivoKg(item);
+        const estKg = getEstoqueEfetivoKg(item);
+        return {
+          'Posição': item['Posição'] || idx + 1, 'Código': item.Código || '', 'Produto': item.Produto, 'Grupo': item.Grupo,
+          'Saídas (R$)': Number((item.Faturamento || 0).toFixed(2)),
+          'Qtd Saída (Un)': Number((item.Quantidade || 0).toFixed(2)),
+          'Peso Saída (kg)': Number(pSaidaKg.toFixed(3)),
+          'Peso Unitário (kg)': pu !== null ? Number(pu.toFixed(4)) : '',
+          'Custo Unitário': formatPrecoMedioTexto(item),
+          'Qtd Disponível': formatQtdDisponivelExport(item),
+          'Estoque Disponível (kg)': estKg !== null ? Number(estKg.toFixed(3)) : '',
+          'Cobertura (Dias)': item.DiasCobertura,
+          'Prioridade': item.CurvaABC || 'Curva C'
+        };
+      });
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Reposicao_Estoque');
