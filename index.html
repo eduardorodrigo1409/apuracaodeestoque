@@ -3500,58 +3500,99 @@ function enviarParaSimuladorOfertas() {
       return Number.isFinite(num) && num > 0 ? String(num) : normalizeText(digits);
     }
 
+    function getMesesRecentesPorDias(dias) {
+      const nDias = parseInt(dias, 10) || 0;
+      if (nDias <= 0) return null;
+      const mesesCount = Math.max(1, Math.ceil(nDias / 30));
+      const dataFimEl = document.getElementById('dataFinalInput');
+      const refStr = (dataFimEl && dataFimEl.value) ? dataFimEl.value : new Date().toISOString().slice(0, 10);
+      const [yStr, mStr] = refStr.split('-');
+      let year = parseInt(yStr, 10) || new Date().getFullYear();
+      let month = parseInt(mStr, 10) || (new Date().getMonth() + 1);
+
+      const mesesSet = new Set();
+      for (let i = 0; i < mesesCount; i++) {
+        const ym = `${year}-${String(month).padStart(2, '0')}`;
+        mesesSet.add(ym);
+        month -= 1;
+        if (month < 1) {
+          month = 12;
+          year -= 1;
+        }
+      }
+      return mesesSet;
+    }
+
     function calcularListaEstoqueParado(baseProducts) {
       const fonteList = Array.isArray(baseProducts) && baseProducts.length > 0 ? baseProducts : rawProducts;
       if (!fonteList || fonteList.length === 0) return [];
 
-      const vendidosHistoricoFirebase = new Set();
+      // Mapa do último mês com saída registrada no histórico consolidado (Firebase) por código e por produto
+      const ultimoMesSaidaPorChave = new Map();
       (historicoData.produtosMes || []).forEach(pm => {
+        const mes = String(pm.mes || '').trim();
+        if (!/^\d{4}-\d{2}$/.test(mes)) return;
         const temSaida = (Number(pm.faturamento) || 0) > 0 || (Number(pm.qtd) || 0) > 0;
         if (!temSaida) return;
+
         const codNorm = normalizarCodigoChave(pm.codigo);
-        if (codNorm) vendidosHistoricoFirebase.add(`COD_${codNorm}`);
-        if (pm.produto) vendidosHistoricoFirebase.add(`PROD_${normalizeText(pm.produto)}`);
+        if (codNorm) {
+          const kCod = `COD_${codNorm}`;
+          const atual = ultimoMesSaidaPorChave.get(kCod);
+          if (!atual || mes > atual) ultimoMesSaidaPorChave.set(kCod, mes);
+        }
+        if (pm.produto) {
+          const kProd = `PROD_${normalizeText(pm.produto)}`;
+          const atual = ultimoMesSaidaPorChave.get(kProd);
+          if (!atual || mes > atual) ultimoMesSaidaPorChave.set(kProd, mes);
+        }
       });
 
-      let lista = [];
-      if (deadstockModoAtualPlanilha) {
-        lista = fonteList.filter(p => {
-          if ((p.Estoque || 0) <= 0 || (p.Faturamento || 0) > 0) return false;
-          const codNorm = normalizarCodigoChave(p.Código);
-          const byCod = codNorm && vendidosHistoricoFirebase.has(`COD_${codNorm}`);
-          const byProd = p.Produto && vendidosHistoricoFirebase.has(`PROD_${normalizeText(p.Produto)}`);
-          return !byCod && !byProd;
-        });
-      } else {
-        const mesesJanela = getMesesJanelaDias(deadstockDiasSemVenda);
-        const vendidosNoPeriodo = new Set();
+      const dataIniEl = document.getElementById('dataInicialInput');
+      const dataFimEl = document.getElementById('dataFinalInput');
+      const mesPlanilhaRef = ((dataFimEl && dataFimEl.value) || (dataIniEl && dataIniEl.value) || new Date().toISOString().slice(0, 10)).slice(0, 7);
 
-        fonteList.forEach(p => {
-          if ((p.Faturamento || 0) > 0 || (p.Quantidade || 0) > 0 || (p['Peso (kg)'] || 0) > 0) {
-            const codNorm = normalizarCodigoChave(p.Código);
-            if (codNorm) vendidosNoPeriodo.add(`COD_${codNorm}`);
-            if (p.Produto) vendidosNoPeriodo.add(`PROD_${normalizeText(p.Produto)}`);
-          }
-        });
+      const mesesJanela = !deadstockModoAtualPlanilha ? getMesesRecentesPorDias(deadstockDiasSemVenda) : null;
 
-        (historicoData.produtosMes || []).forEach(pm => {
-          const mes = String(pm.mes || '').trim();
-          if (mesesJanela && mes && !mesesJanela.has(mes)) return;
-          const temSaida = (Number(pm.faturamento) || 0) > 0 || (Number(pm.qtd) || 0) > 0;
-          if (!temSaida) return;
-          const codNorm = normalizarCodigoChave(pm.codigo);
-          if (codNorm) vendidosNoPeriodo.add(`COD_${codNorm}`);
-          if (pm.produto) vendidosNoPeriodo.add(`PROD_${normalizeText(pm.produto)}`);
-        });
-
-        lista = fonteList.filter(p => {
+      const lista = fonteList
+        .filter(p => {
           if ((p.Estoque || 0) <= 0) return false;
+
           const codNorm = normalizarCodigoChave(p.Código);
-          const byCod = codNorm && vendidosNoPeriodo.has(`COD_${codNorm}`);
-          const byProd = p.Produto && vendidosNoPeriodo.has(`PROD_${normalizeText(p.Produto)}`);
-          return !byCod && !byProd;
+          const kCod = codNorm ? `COD_${codNorm}` : '';
+          const kProd = p.Produto ? `PROD_${normalizeText(p.Produto)}` : '';
+
+          const temSaidaNaPlanilhaAtual = (Number(p.Faturamento) || 0) > 0 || (Number(p.Quantidade) || 0) > 0 || (Number(p['Peso (kg)']) || 0) > 0;
+          let ultimoMesSaida = (kCod && ultimoMesSaidaPorChave.get(kCod)) || (kProd && ultimoMesSaidaPorChave.get(kProd)) || '';
+
+          if (temSaidaNaPlanilhaAtual && /^\d{4}-\d{2}$/.test(mesPlanilhaRef)) {
+            if (!ultimoMesSaida || mesPlanilhaRef > ultimoMesSaida) {
+              ultimoMesSaida = mesPlanilhaRef;
+            }
+          }
+
+          if (deadstockModoAtualPlanilha) {
+            if (temSaidaNaPlanilhaAtual) return false;
+            return !ultimoMesSaida;
+          }
+
+          // Modo régua de dias (ex: 30, 60, 90 dias): se teve saída no mês passado ou dentro da janela mensal, NÃO é estoque parado
+          if (temSaidaNaPlanilhaAtual) return false;
+          if (ultimoMesSaida && mesesJanela && mesesJanela.has(ultimoMesSaida)) {
+            return false;
+          }
+          return true;
+        })
+        .map(p => {
+          const codNorm = normalizarCodigoChave(p.Código);
+          const kCod = codNorm ? `COD_${codNorm}` : '';
+          const kProd = p.Produto ? `PROD_${normalizeText(p.Produto)}` : '';
+          const ultimoMes = (kCod && ultimoMesSaidaPorChave.get(kCod)) || (kProd && ultimoMesSaidaPorChave.get(kProd)) || '';
+          return {
+            ...p,
+            UltimaSaidaMes: ultimoMes
+          };
         });
-      }
 
       lista.sort((a, b) => (b.ValorEstoque || 0) - (a.ValorEstoque || 0));
       return lista;
