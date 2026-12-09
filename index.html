@@ -3630,17 +3630,21 @@ function enviarParaSimuladorOfertas() {
         tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-brand-muted">Nenhum item encontrado nesta faixa de valor.</td></tr>';
         return;
       }
-      tbody.innerHTML = list.map(p => `
+      tbody.innerHTML = list.map(p => {
+        const ultSaidaTexto = p.UltimaSaidaMes ? formatMesLabel(p.UltimaSaidaMes) : 'Sem registo';
+        const ultSaidaBadge = ` <span class="ml-1.5 inline-block align-middle bg-amber-500/10 text-amber-300 border border-amber-500/25 px-1.5 py-0.5 rounded text-[10px] font-mono">Últ. saída: ${ultSaidaTexto}</span>`;
+        return `
         <tr class="hover:bg-brand-cardHover/60 transition">
           <td class="py-3 px-3 font-mono text-brand-muted">${p.Código || '-'}</td>
-          <td class="py-3 px-3 font-semibold text-white">${p.Produto}</td>
+          <td class="py-3 px-3 font-semibold text-white">${p.Produto}${ultSaidaBadge}</td>
           <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
           <td class="py-3 px-3 text-right font-bold text-amber-400">${formatQtdDisponivel(p)}</td>
           <td class="py-3 px-3 text-right font-mono text-cyan-400">${formatBRL(p.CustoPosicao)}</td>
           <td class="py-3 px-3 text-right font-bold text-rose-400">${formatBRL(p.ValorEstoque)}</td>
           <td class="py-3 px-3 text-center"><span class="bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded text-[11px] font-semibold">Não Recomprar / Queimar Saldo</span></td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function toggleSortDeadstock(field) {
