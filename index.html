@@ -1450,18 +1450,14 @@
       const qtd = Number(p.Quantidade) || 0;
       const pesoDireto = Number(p['Peso (kg)']) || 0;
 
-      // No Sankhya, para itens controlados em kg com peso unitário cadastrado (como barras/vergalhões),
-      // a saída vem em kg (quando há peso informado, ou quando a quantidade coincide com o peso em kg).
       if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.001) {
         return true;
       }
       if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) >= 0.001) {
-        // Caso a quantidade já venha em kg na planilha e o peso também venha em kg
         if (Math.abs(qtd - pesoDireto) < Math.max(1, pesoDireto * 0.02)) {
           return true;
         }
       }
-      // Quando o Sankhya exporta a saída em kg na coluna de quantidade/peso para item de barra/peso unitário:
       if (qtd !== 0 && pesoDireto === 0) {
         return true;
       }
@@ -1482,11 +1478,9 @@
         const pu = getPesoUnitarioKg(p);
         const pesoDireto = Number(p['Peso (kg)']) || 0;
         if (pu !== null && pu > 0) {
-          // Se veio em kg (ex: quantidade igual ao peso em kg ou saída em kg), converte kg -> un dividindo pelo peso da barra
           if (pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.01) {
             return qtd / pu;
           }
-          // Se a saída veio em kg sem coluna de peso, converte para unidades dividindo pelo peso unitário
           if (pesoDireto === 0) {
             return qtd / pu;
           }
@@ -1561,8 +1555,6 @@
       }
       return Number(p.Quantidade) || 0;
     }
-
-
 
     // =========================================================================
     // ESTADO GLOBAL: HISTÓRICO DE DEMANDA, SAZONALIDADE & RÉGUAS DE COMPRA
@@ -1752,7 +1744,6 @@
       }
 
       const excessoLimite = Math.max(90, periodoEstoqueDias + 30);
-      const custoPorCodigoMap = obterMapaCustosUnitarios();
       const labelPE = periodoEstoqueDias >= 90 ? `${periodoEstoqueDias}+ dias` : `${periodoEstoqueDias} dias`;
 
       document.getElementById('badgeLeadTimeVal').innerText = `${leadTimeDias} ${leadTimeDias === 1 ? 'dia' : 'dias'}`;
@@ -1789,7 +1780,13 @@
     // =========================================================================
     function abrirModalNovoMes() {
       novoMesProdutosBuffer = [];
-      document.getElementById('novoMesProdPreview').classList.add('hidden');
+      const fileInput = document.getElementById('novoMesProdFile');
+      if (fileInput) fileInput.value = '';
+      const prev = document.getElementById('novoMesProdPreview');
+      if (prev) {
+        prev.textContent = '';
+        prev.className = 'text-[11px] text-emerald-400 hidden';
+      }
       document.getElementById('novoMesCodigo').value = getMesCalendarioAtual();
       document.getElementById('modalNovoMes').classList.remove('hidden');
     }
@@ -1798,53 +1795,136 @@
       document.getElementById('modalNovoMes').classList.add('hidden');
     }
 
-    async function lerPlanilhaProdutosNovoMes(event) {
-      const file = event.target.files[0];
-      if (!file) return;
+    function extrairItensDeLinhas(rawRows) {
+      let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, colUn = -1, headerRowIdx = -1;
 
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-      let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, headerRowIdx = 0;
-      for (let r = 0; r < Math.min(20, rawRows.length); r++) {
+      for (let r = 0; r < Math.min(40, rawRows.length); r++) {
         const row = rawRows[r] || [];
+        let cCod = -1, cProd = -1, cFat = -1, cQtd = -1, cUn = -1;
+
         row.forEach((cell, c) => {
-          const val = String(cell || '').toLowerCase().trim();
-          if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) colCod = c;
-          else if ((val === 'código' || val === 'codigo') && colCod === -1) colCod = c;
-          if (val.includes('descriç') || val.includes('descric') || val === 'produto') colProd = c;
-          if (val.includes('faturam') || val.includes('venda') || val.includes('total r$') || val === 'valor') colFat = c;
-          if (val === 'quantidade' || val.includes('qtd')) colQtd = c;
+          const val = normalizeText(cell).toLowerCase();
+          if (!val) return;
+
+          if ((val.includes('produto') || val.includes('prod') || val.includes('item')) && (val.includes('cod') || val.includes('codigo'))) cCod = c;
+          else if ((val === 'codigo' || val === 'cod' || val === 'cod.produto' || val === 'codprod') && cCod === -1) cCod = c;
+
+          if (val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material' || val === 'item') {
+            if (cProd === -1) cProd = c;
+          }
+
+          if (
+            val.includes('faturam') || val.includes('venda') || val.includes('receit') ||
+            val.includes('total r$') || val.includes('vlr') || val === 'valor' ||
+            val === 'total' || val.includes('vl. tot') || val.includes('valor tot') ||
+            val.includes('liquido') || val.includes('subtotal')
+          ) {
+            cFat = c;
+          }
+
+          if (val === 'quantidade' || val.includes('qtd') || val.includes('qtde')) {
+            if (cQtd === -1) cQtd = c;
+          }
+
+          if (val === 'un' || val === 'un.' || val === 'unidade' || val === 'und') {
+            if (cUn === -1) cUn = c;
+          }
         });
-        if (colProd !== -1 && colFat !== -1) { headerRowIdx = r; break; }
+
+        if (cProd !== -1 && (cFat !== -1 || cQtd !== -1)) {
+          colCod = cCod;
+          colProd = cProd;
+          colFat = cFat;
+          colQtd = cQtd;
+          colUn = cUn;
+          headerRowIdx = r;
+          break;
+        }
       }
 
+      if (headerRowIdx === -1) return { items: [], totalPlanilha: 0 };
+
       const items = [];
+      let totalPlanilha = 0;
+
       rawRows.slice(headerRowIdx + 1).forEach(row => {
         if (!row || row.length < 2) return;
         const nome = String(row[colProd] || '').trim();
-        if (!nome || nome.toLowerCase().includes('total')) return;
-        const fat = parseNumericValue(row[colFat]);
+        const lowerNome = normalizeText(nome).toLowerCase();
+        if (
+          !nome ||
+          lowerNome === 'produto' ||
+          lowerNome === 'descricao' ||
+          lowerNome === 'item' ||
+          lowerNome.includes('total geral') ||
+          lowerNome.includes('subtotal') ||
+          lowerNome === 'total'
+        ) return;
+
+        const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
         const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
-        const cod = colCod !== -1 ? (parseInt(row[colCod]) || 0) : 0;
+        const cod = colCod !== -1 ? (parseInt(String(row[colCod] || '').replace(/\D/g, '')) || 0) : 0;
+        const un = colUn !== -1 ? (String(row[colUn] || '').trim() || 'UN') : 'UN';
+
         if (fat !== 0 || qtd !== 0) {
-          items.push({ codigo: cod, produto: nome, un: 'UN', qtd, faturamento: fat });
+          items.push({ codigo: cod, produto: nome, un, qtd, faturamento: fat });
+          totalPlanilha += fat;
         }
       });
 
       items.sort((a, b) => b.faturamento - a.faturamento);
-      novoMesProdutosBuffer = items.slice(0, 80);
+      return { items, totalPlanilha };
+    }
 
-      const totalPlanilha = items.reduce((acc, i) => acc + i.faturamento, 0);
-      if (!document.getElementById('novoMesFaturamento').value && totalPlanilha > 0) {
-        document.getElementById('novoMesFaturamento').value = totalPlanilha.toFixed(2).replace('.', ',');
-      }
+    async function lerPlanilhaProdutosNovoMes(event) {
+      const inputEl = event.target;
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
 
       const prev = document.getElementById('novoMesProdPreview');
-      prev.innerText = `${novoMesProdutosBuffer.length} produtos extraídos (Total da planilha: ${formatBRL(totalPlanilha)}).`;
-      prev.classList.remove('hidden');
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+
+        let escolhido = { items: [], totalPlanilha: 0 };
+        for (const sheetName of workbook.SheetNames) {
+          const worksheet = workbook.Sheets[sheetName];
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+          const resultado = extrairItensDeLinhas(rawRows);
+          if (resultado.items.length > 0) {
+            escolhido = resultado;
+            break;
+          }
+        }
+
+        // Limita a 250 itens para manter o documento do Firestore leve e dentro do limite de 1 MB
+        novoMesProdutosBuffer = escolhido.items.slice(0, 250);
+
+        const fatInput = document.getElementById('novoMesFaturamento');
+        if ((!fatInput.value || parseNumericValue(fatInput.value) === 0) && escolhido.totalPlanilha > 0) {
+          fatInput.value = escolhido.totalPlanilha.toFixed(2).replace('.', ',');
+        }
+
+        if (prev) {
+          if (novoMesProdutosBuffer.length > 0) {
+            prev.className = 'text-[11px] text-emerald-400';
+            prev.innerText = `${novoMesProdutosBuffer.length} produtos extraídos (Total da planilha: ${formatBRL(escolhido.totalPlanilha)}).`;
+          } else {
+            prev.className = 'text-[11px] text-amber-300';
+            prev.innerText = 'Nenhum produto reconhecido automaticamente na planilha. Confira os cabeçalhos (Produto/Descrição e Valor/Quantidade) ou preencha os campos manualmente.';
+          }
+          prev.classList.remove('hidden');
+        }
+      } catch (err) {
+        if (prev) {
+          prev.className = 'text-[11px] text-rose-400';
+          prev.innerText = 'Erro ao ler a planilha: ' + err.message;
+          prev.classList.remove('hidden');
+        }
+      } finally {
+        inputEl.value = '';
+      }
     }
 
     async function salvarNovoMesNoHistorico() {
@@ -2168,9 +2248,6 @@
     }
 
     // =========================================================================
-    // CONSOLIDAÇÃO DA LISTA DE PLANEJAMENTO DE COMPRAS (REVENDA vs MATÉRIA-PRIMA)
-    // =========================================================================
-    // =========================================================================
     // PLANO 2: AGILIDADE NA OPERAÇÃO DE COMPRAS (ATALHOS, CUSTO/VALOR, SELEÇÃO)
     // =========================================================================
     let selectedCompraKeys = new Set();
@@ -2347,13 +2424,11 @@
     }
 
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
-      // Mapa de estoque atual (Galpão e Acessórios)
       const estoqueRevendaMap = {};
       (rawProducts || []).forEach(p => {
         if (p.Código > 0) estoqueRevendaMap[p.Código] = p.Estoque || 0;
       });
 
-      // Mapa completo de produtos carregados (incluindo Matéria-Prima da Fábrica)
       const allProductsByCode = {};
       (allUploadedProducts || []).forEach(p => {
         if (p.Código > 0) allProductsByCode[p.Código] = p;
@@ -2361,14 +2436,12 @@
 
       const custoPorCodigoMap = obterMapaCustosUnitarios();
 
-      // Meses realmente presentes no histórico para o recorte ativo
       const mesesPresentesHistorico = new Set(
         (historicoData.produtosMes || [])
           .map(p => String(p.mes || '').trim())
           .filter(m => mesesAtivosSet.has(m))
       );
 
-      // Meses presentes especificamente para Matéria-Prima dentro do recorte ativo
       const mesesPresentesMP = new Set(
         (historicoData.produtosMes || [])
           .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && CODIGOS_MATERIA_PRIMA.has(parseInt(p.codigo) || 0))
@@ -2384,15 +2457,10 @@
           const cod = parseInt(p.codigo) || 0;
 
           if (categoriaPlanejamentoAtiva === 'MATERIA_PRIMA') {
-            // Somente os 6 códigos específicos de Matéria-Prima (2108, 2110, 2111, 2014, 2015, 2016)
             if (!CODIGOS_MATERIA_PRIMA.has(cod)) return;
           } else {
-            // Modo REVENDA:
-            // 1. Exclui qualquer Coluna 8/10mm ou Tela (Fabricação Própria)
             if (isProdutoFabricacaoPropria(p.produto, '')) return;
-            // 2. Exclui códigos exclusivos de Matéria-Prima
             if (CODIGOS_MATERIA_PRIMA.has(cod)) return;
-            // 3. Se o código existe na base atual e não está em Galpão/Acessórios (ex: está só em Fábrica), ignora na Revenda
             if (cod > 0 && allProductsByCode[cod] && estoqueRevendaMap[cod] === undefined) return;
           }
 
@@ -2415,7 +2483,6 @@
           prodMap[key].mesesComSaida += 1;
         });
 
-      // No modo MATÉRIA-PRIMA, garante que todos os 6 códigos apareçam mesmo que algum ainda não tenha saída registrada no histórico
       if (categoriaPlanejamentoAtiva === 'MATERIA_PRIMA') {
         CODIGOS_MATERIA_PRIMA.forEach(cod => {
           const key = `C_${cod}`;
@@ -2453,8 +2520,6 @@
 
           let hasEstoqueAtual = false;
           let estoqueAtual = null;
-          let estoqueAtualKg = null;
-          let estoqueAtualUn = null;
 
           const prodAtualObj = (p.codigo > 0 && allProductsByCode[p.codigo]) ? allProductsByCode[p.codigo] : null;
           const puItem = prodAtualObj ? getPesoUnitarioKg(prodAtualObj) : (PESOS_UNITARIOS_POR_CODIGO[p.codigo] || null);
@@ -2468,17 +2533,8 @@
           if (rawEst !== null) {
             hasEstoqueAtual = true;
             if (isUnidadeItem) {
-              // Sankhya informa saldo disponível em KG; converte para unidades dividindo pelo peso unitário da barra/item
-              estoqueAtualKg = Number(rawEst);
-              estoqueAtualUn = Number(rawEst) / Number(puItem);
-              estoqueAtual = estoqueAtualUn;
-            } else if (String(p.un || '').trim().toLowerCase() === 'kg') {
-              estoqueAtualKg = Number(rawEst);
-              estoqueAtualUn = itemTemPesoUnit ? (Number(rawEst) / Number(puItem)) : null;
-              estoqueAtual = Number(rawEst);
+              estoqueAtual = Number(rawEst) / Number(puItem);
             } else {
-              estoqueAtualUn = Number(rawEst);
-              estoqueAtualKg = itemTemPesoUnit ? (Number(rawEst) * Number(puItem)) : null;
               estoqueAtual = Number(rawEst);
             }
           }
@@ -2575,7 +2631,6 @@
         ? `Com cobertura ≤ ${periodoEstoqueDias} dias (${categoriaPlanejamentoAtiva === 'REVENDA' ? 'Revenda' : 'Matéria-Prima'})`
         : 'Carregue "Estoque & Giro Atual" para cruzar';
 
-      // Gráfico Geral na Aba 1 (Demanda & Sazonalidade)
       if (histEvolucaoChartInstance) histEvolucaoChartInstance.destroy();
       const ctxEvol = document.getElementById('histEvolucaoChart');
       if (ctxEvol && resumoFiltrado.length > 0) {
@@ -2604,7 +2659,6 @@
         });
       }
 
-      // Gráfico de Inspeção do SKU na Aba Planejamento de Compras
       if (skuEvolucaoChartInstance) skuEvolucaoChartInstance.destroy();
       const skuPanel = document.getElementById('skuSazonalidadePanel');
       const ctxSku = document.getElementById('skuEvolucaoChart');
@@ -2641,7 +2695,6 @@
         skuPanel.classList.add('hidden');
       }
 
-      // Atualiza contadores dos atalhos rápidos de urgência
       ultimaListaPlanejamentoCompleta = prodList;
       const cntAllEl = document.getElementById('cnt-status-ALL');
       const cntUrgEl = document.getElementById('cnt-status-URGENTE');
@@ -2652,7 +2705,6 @@
       if (cntPpEl) cntPpEl.textContent = prodList.filter(p => p.statusCode === 'PONTO_PEDIDO').length;
       if (cntExcEl) cntExcEl.textContent = prodList.filter(p => p.statusCode === 'EXCESSO').length;
 
-      // Filtra e renderiza Tabela de Planejamento de Compras
       const buscaTermo = (document.getElementById('histBuscaProduto').value || '').toLowerCase().trim();
       const statusFiltro = document.getElementById('histFiltroStatusCompra').value;
       atualizarEstiloBotoesStatusRapido(statusFiltro);
@@ -2704,8 +2756,8 @@
             : `<span class="text-brand-muted/50">-</span>`;
 
           return `
-            <tr onclick="selecionarProdutoHistorico('${p.key.replace(/'/g, "\'")}')" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
-              <td class="py-2.5 px-2 text-center" onclick="toggleSelecaoCompra(event, '${p.key.replace(/'/g, "\'")}')">
+            <tr onclick="selecionarProdutoHistorico('${p.key.replace(/'/g, "\\'")}')" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
+              <td class="py-2.5 px-2 text-center" onclick="toggleSelecaoCompra(event, '${p.key.replace(/'/g, "\\'")}')">
                 <input type="checkbox" ${isChecked ? 'checked' : ''} class="accent-amber-500 w-3.5 h-3.5 rounded cursor-pointer">
               </td>
               <td class="py-2.5 px-2 font-mono text-brand-muted">${idx + 1}º</td>
@@ -2841,7 +2893,7 @@
       return Number(est.toFixed(2));
     }
 
-function formatPrecoMedio(p) {
+    function formatPrecoMedio(p) {
       const custo = p.CustoPosicao || p.CustoVenda || 0;
       return custo > 0 ? formatBRL(custo) : '-';
     }
@@ -3053,7 +3105,6 @@ function formatPrecoMedio(p) {
 
       let parsedList = allUploadedProducts
         .filter(p => {
-          // Nas abas de Revenda/Giro Atual, exclui itens que são exclusivamente de outros locais (Matéria-Prima da Fábrica)
           if (p.SomenteMateriaPrima) return false;
           if (!incluirSucataBobina && isSucataOuBobinaCA60(p.Grupo, p.Produto)) return false;
           const temEstoque = (p.Estoque || 0) !== 0;
@@ -3217,7 +3268,6 @@ function formatPrecoMedio(p) {
                 const localNorm = normalizeText(row[colLocal]);
                 if (localNorm) {
                   if (isMateriaPrima) {
-                    // Para Matéria-Prima (2108, 2110, 2111, 2014, 2015, 2016), aceita qualquer local (Fábrica, Matéria-Prima, Galpão, etc.)
                     if (localNorm !== 'GALPAO' && localNorm !== 'ACESSORIOS') {
                       somenteMateriaPrima = true;
                     }
@@ -3332,32 +3382,33 @@ function formatPrecoMedio(p) {
     }
 
     function isItemExcessoOuSemGiro(item) {
-  const temEstoque = (item.Estoque || 0) > 0;
-  if (!temEstoque) return false;
+      const temEstoque = (item.Estoque || 0) > 0;
+      if (!temEstoque) return false;
 
-  const semSaida = (item.Faturamento || 0) <= 0;
-  const coberturaElevada = (item.DiasCobertura || 0) > 90 || item.DiasCobertura === 999;
+      const semSaida = (item.Faturamento || 0) <= 0;
+      const coberturaElevada = (item.DiasCobertura || 0) > 90 || item.DiasCobertura === 999;
 
-  return semSaida || coberturaElevada;
-}
+      return semSaida || coberturaElevada;
+    }
 
-function enviarParaSimuladorOfertas() {
-  const base = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
-  if (!base || base.length === 0) {
-    alert("Carregue as planilhas antes de enviar para o Simulador de Ofertas.");
-    return;
-  }
+    function enviarParaSimuladorOfertas() {
+      const base = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
+      if (!base || base.length === 0) {
+        alert("Carregue as planilhas antes de enviar para o Simulador de Ofertas.");
+        return;
+      }
 
-  const itensExcesso = base.filter(isItemExcessoOuSemGiro);
-  if (itensExcesso.length === 0) {
-    alert("Nenhum item em excesso ou sem giro encontrado no filtro atual.");
-    return;
-  }
+      const itensExcesso = base.filter(isItemExcessoOuSemGiro);
+      if (itensExcesso.length === 0) {
+        alert("Nenhum item em excesso ou sem giro encontrado no filtro atual.");
+        return;
+      }
 
-  salvarBaseParaSimulador(itensExcesso);
-  window.open(URL_SIMULADOR_OFERTAS, '_blank');
-}
-     function generateGroupsFromProducts(products, totalGlobal) {
+      salvarBaseParaSimulador(itensExcesso);
+      window.open(URL_SIMULADOR_OFERTAS, '_blank');
+    }
+
+    function generateGroupsFromProducts(products, totalGlobal) {
       const groupsMap = {};
       products.forEach(p => {
         const gName = p.Grupo || 'OUTROS';
@@ -3470,29 +3521,6 @@ function enviarParaSimuladorOfertas() {
       recalcularEstoqueParadoPorPeriodo();
     }
 
-    function getMesesJanelaDias(dias) {
-      const nDias = parseInt(dias, 10) || 0;
-      if (nDias <= 0) return null;
-      const mesesCount = Math.max(1, Math.ceil(nDias / 30));
-      const dataFimEl = document.getElementById('dataFinalInput');
-      const refStr = (dataFimEl && dataFimEl.value) ? dataFimEl.value : new Date().toISOString().slice(0, 10);
-      const [yStr, mStr] = refStr.split('-');
-      let year = parseInt(yStr, 10) || new Date().getFullYear();
-      let month = parseInt(mStr, 10) || (new Date().getMonth() + 1);
-
-      const mesesSet = new Set();
-      for (let i = 0; i < mesesCount; i++) {
-        const ym = `${year}-${String(month).padStart(2, '0')}`;
-        mesesSet.add(ym);
-        month -= 1;
-        if (month < 1) {
-          month = 12;
-          year -= 1;
-        }
-      }
-      return mesesSet;
-    }
-
     function normalizarCodigoChave(val) {
       if (val === null || val === undefined) return '';
       const digits = String(val).trim().replace(/^0+(?=\d)/, '');
@@ -3527,7 +3555,6 @@ function enviarParaSimuladorOfertas() {
       const fonteList = Array.isArray(baseProducts) && baseProducts.length > 0 ? baseProducts : rawProducts;
       if (!fonteList || fonteList.length === 0) return [];
 
-      // Mapa do último mês com saída registrada no histórico consolidado (Firebase) por código e por produto
       const ultimoMesSaidaPorChave = new Map();
       (historicoData.produtosMes || []).forEach(pm => {
         const mes = String(pm.mes || '').trim();
@@ -3576,7 +3603,6 @@ function enviarParaSimuladorOfertas() {
             return !ultimoMesSaida;
           }
 
-          // Modo régua de dias (ex: 30, 60, 90 dias): se teve saída no mês passado ou dentro da janela mensal, NÃO é estoque parado
           if (temSaidaNaPlanilhaAtual) return false;
           if (ultimoMesSaida && mesesJanela && mesesJanela.has(ultimoMesSaida)) {
             return false;
@@ -4111,25 +4137,28 @@ function enviarParaSimuladorOfertas() {
       const rows = listToExport.map(p => ({
         'Código': p.Código || '', 'Descrição do Produto': p.Produto, 'Grupo': p.Grupo,
         'Qtd Disponível': formatQtdDisponivelExport(p),
-        'Custo (R$)': Number((p.CustoPosicao || 0).toFixed(4)),
-        'Capital Parado (R$)': Number((p.ValorEstoque || 0).toFixed(2))
+        'Custo (R$)': Number((p.CustoPosicao || 0).toFixed(2)),
+        'Capital Parado (R$)': Number((p.ValorEstoque || 0).toFixed(2)),
+        'Diretriz': 'Não Recomprar / Queimar Saldo'
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Estoque_Parado');
-      XLSX.writeFile(wb, 'Relatorio_Estoque_Parado_Compras.xlsx');
+      XLSX.writeFile(wb, 'Bloqueio_Compras_Estoque_Parado.xlsx');
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', () => {
       recalcularPeriodoDatas(false);
+      atualizarBadgeReguaEstoqueParado();
+      atualizarParametrosCompra();
       carregarDadosDoFirebase();
     });
   </script>
-  <!-- TOAST DISCRETO PARA FEEDBACK DE COMPRAS -->
-  <div id="compraToast" class="fixed bottom-5 right-5 z-50 hidden transition-all duration-200 glass-panel border border-cyan-500/40 text-white text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2">
-    <i class="fa-solid fa-circle-check text-emerald-400"></i>
-    <span id="compraToastMsg"></span>
-  </div>
 
+  <!-- TOAST DE CONFIRMAÇÃO RÁPIDA (COMPRAS) -->
+  <div id="compraToast" class="hidden fixed bottom-5 right-5 z-50 bg-brand-card border border-cyan-500/50 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold">
+    <i class="fa-solid fa-circle-check text-cyan-400 text-sm"></i>
+    <span id="compraToastMsg">Ação concluída.</span>
+  </div>
 </body>
 </html>
