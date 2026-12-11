@@ -3700,7 +3700,9 @@ function enviarParaSimuladorOfertas() {
       if (!fonteList || fonteList.length === 0) return [];
 
       // Mapa do último mês com saída registrada no histórico consolidado (Firebase) por código e por produto
+      // e conjunto de chaves (código / produto) que tiveram venda/saída real por mês em produtosMes
       const ultimoMesSaidaPorChave = new Map();
+      const saidasPorMesEChave = new Map(); // chave: `${mes}|${chave}` -> boolean
       (historicoData.produtosMes || []).forEach(pm => {
         const mes = String(pm.mes || '').trim();
         if (!/^\d{4}-\d{2}$/.test(mes)) return;
@@ -3712,11 +3714,13 @@ function enviarParaSimuladorOfertas() {
           const kCod = `COD_${codNorm}`;
           const atual = ultimoMesSaidaPorChave.get(kCod);
           if (!atual || mes > atual) ultimoMesSaidaPorChave.set(kCod, mes);
+          saidasPorMesEChave.set(`${mes}|${kCod}`, true);
         }
         if (pm.produto) {
           const kProd = `PROD_${normalizeText(pm.produto)}`;
           const atual = ultimoMesSaidaPorChave.get(kProd);
           if (!atual || mes > atual) ultimoMesSaidaPorChave.set(kProd, mes);
+          saidasPorMesEChave.set(`${mes}|${kProd}`, true);
         }
       });
 
@@ -3725,6 +3729,24 @@ function enviarParaSimuladorOfertas() {
       const mesPlanilhaRef = ((dataFimEl && dataFimEl.value) || (dataIniEl && dataIniEl.value) || new Date().toISOString().slice(0, 10)).slice(0, 7);
 
       const mesesJanela = !deadstockModoAtualPlanilha ? getMesesRecentesPorDias(deadstockDiasSemVenda) : null;
+      // Para o nível de 90 dias (ou superior), garante a verificação direta do giro de set a nov (2026-09, 2026-10, 2026-11)
+      const mesesSetNov = new Set(['2026-09', '2026-10', '2026-11']);
+      const mesesVerificacaoGiro = !deadstockModoAtualPlanilha
+        ? new Set([
+            ...(mesesJanela ? Array.from(mesesJanela) : []),
+            ...((parseInt(deadstockDiasSemVenda, 10) || 0) >= 90 ? Array.from(mesesSetNov) : [])
+          ])
+        : null;
+
+      const teveGiroNoPeriodo = (kCod, kProd, mesesSet) => {
+        if (!mesesSet || mesesSet.size === 0) return false;
+        for (const m of mesesSet) {
+          if ((kCod && saidasPorMesEChave.get(`${m}|${kCod}`)) || (kProd && saidasPorMesEChave.get(`${m}|${kProd}`))) {
+            return true;
+          }
+        }
+        return false;
+      };
 
       const lista = fonteList
         .filter(p => {
@@ -3748,9 +3770,13 @@ function enviarParaSimuladorOfertas() {
             return !ultimoMesSaida;
           }
 
-          // Modo régua de dias (ex: 30, 60, 90 dias): se teve saída no mês passado ou dentro da janela mensal, NÃO é estoque parado
+          // Modo régua de dias (ex: 30, 60, 90 dias): se teve saída na planilha atual,
+          // no giro de set-nov / janela de dias em produtosMes, ou última saída dentro da janela, NÃO é estoque parado
           if (temSaidaNaPlanilhaAtual) return false;
-          if (ultimoMesSaida && mesesJanela && mesesJanela.has(ultimoMesSaida)) {
+          if (teveGiroNoPeriodo(kCod, kProd, mesesVerificacaoGiro)) {
+            return false;
+          }
+          if (ultimoMesSaida && mesesVerificacaoGiro && mesesVerificacaoGiro.has(ultimoMesSaida)) {
             return false;
           }
           return true;
