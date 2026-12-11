@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gestão de Compras, Estoque & Reposição — Grupo Superaço</title>
-  
+  <title>Compras, Estoque & Reposição — Grupo Superaço</title>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js -->
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Google Fonts: Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- SheetJS para leitura e exportação nativa .xlsx -->
+  <!-- SheetJS para leitura e exportação nativa .xlsx / .xls / .csv -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- html2pdf para geração de relatórios PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -75,7 +75,7 @@
     <!-- TOP EXECUTIVE HEADER -->
     <header class="glass-panel sticky top-0 z-50 border-b border-brand-border px-4 lg:px-8 py-3 transition-all">
       <div class="max-w-7xl mx-auto flex flex-col xl:flex-row items-center justify-between gap-3">
-        
+
         <div class="flex items-center gap-4 w-full xl:w-auto justify-between xl:justify-start">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-cyan-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
@@ -89,7 +89,7 @@
                 </span>
               </div>
               <p class="text-xs text-brand-muted" id="header-sub">
-                Operação Sankhya (<span id="header-dias-label" class="text-amber-400 font-semibold">13,5</span> dias úteis — <span id="header-filtro-label">base completa alinhada ao Sankhya (sem matéria-prima)</span>)
+                Operação Sankhya (<span id="header-dias-label" class="text-amber-400 font-semibold">13,5</span> dias úteis — <span id="header-filtro-label">base completa alinhada ao Sankhya (entradas completas; giro em galpão e acessórios)</span>)
               </p>
             </div>
           </div>
@@ -101,8 +101,8 @@
 
         <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto justify-end">
           <!-- BOTÃO CARREGAR PLANILHAS OPERAÇÃO ATUAL -->
-          <label class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Carrega planilhas de Estoque Disponível (Galpão/Acessórios) e Saídas do período atual">
-            <i class="fa-solid fa-file-excel text-sm"></i> 
+          <label class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Carrega planilhas de Estoque, Compras e Saídas do período atual (ex: GIRO DEZ 2026.xls)">
+            <i class="fa-solid fa-file-excel text-sm"></i>
             <span>Estoque & Giro Atual</span>
             <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv, .xml" multiple class="hidden" onchange="handleFileUpload(event)">
           </label>
@@ -115,7 +115,7 @@
 
           <!-- BOTÃO IMPORTAR PLANILHA CONSOLIDADA HISTÓRICA -->
           <label class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs px-3 py-1.5 rounded-lg font-extrabold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Importa apenas as abas de Consumo Mensal e Produtos da planilha consolidada para o Firebase">
-            <i class="fa-solid fa-database text-sm"></i> 
+            <i class="fa-solid fa-database text-sm"></i>
             <span>Importar Histórico</span>
             <input type="file" id="historicoExcelInput" accept=".xlsx, .xls" class="hidden" onchange="handleHistoricoConsolidadoUpload(event)">
           </label>
@@ -137,10 +137,10 @@
         <div class="flex flex-wrap items-center gap-2">
           <!-- TOGGLE SUCATA E BOBINA CA 60 -->
           <label class="flex items-center gap-1.5 bg-brand-bg/90 border border-brand-border hover:border-indigo-500/50 px-2.5 py-1 rounded-lg cursor-pointer select-none transition">
-            <input 
-              type="checkbox" 
-              id="toggleSucataBobina" 
-              checked 
+            <input
+              type="checkbox"
+              id="toggleSucataBobina"
+              checked
               onchange="aplicarFiltrosBase()"
               class="accent-emerald-500 w-3.5 h-3.5 rounded cursor-pointer"
             >
@@ -166,17 +166,17 @@
         <div id="global-search-group-controls" class="hidden flex-wrap items-center gap-2">
           <div class="relative w-40 sm:w-48">
             <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-brand-muted text-xs"></i>
-            <input 
-              type="text" 
+            <input
+              type="text"
               id="searchInput"
-              placeholder="Buscar SKU ou grupo..." 
+              placeholder="Buscar SKU ou grupo..."
               oninput="handleSearch(this.value)"
               class="w-full pl-7 pr-2 py-1 text-xs bg-brand-bg/80 border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-indigo-500 transition"
             >
           </div>
 
-          <select 
-            id="categoryFilter" 
+          <select
+            id="categoryFilter"
             onchange="filterByCategory(this.value)"
             class="bg-brand-bg/80 border border-brand-border text-brand-text text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[160px]"
           >
@@ -234,7 +234,7 @@
       <!-- TAB 0: DEMANDA & SAZONALIDADE (HISTÓRICO DE CONSUMO PARA COMPRAS)     -->
       <!-- ===================================================================== -->
       <div id="content-historico-consolidado" class="hidden space-y-6">
-        
+
         <!-- BARRA DE FILTROS DO HISTÓRICO NA NUVEM -->
         <div class="glass-panel rounded-2xl p-4 border-l-4 border-amber-500 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
@@ -391,9 +391,9 @@
               <div class="flex flex-wrap items-center gap-2 bg-[#0B0F17] border border-brand-border px-3 py-1.5 rounded-lg">
                 <div class="flex items-center gap-1.5">
                   <label for="vendasDataInicio" class="text-[11px] font-semibold text-brand-muted">De:</label>
-                  <input 
-                    type="date" 
-                    id="vendasDataInicio" 
+                  <input
+                    type="date"
+                    id="vendasDataInicio"
                     onchange="aplicarDatasPersonalizadasVendas()"
                     class="bg-transparent text-white font-semibold text-xs focus:outline-none border-b border-indigo-500/40"
                     title="Data inicial das vendas (deixe em branco para usar o início do histórico)"
@@ -401,9 +401,9 @@
                 </div>
                 <div class="flex items-center gap-1.5">
                   <label for="vendasDataFim" class="text-[11px] font-semibold text-brand-muted">Até:</label>
-                  <input 
-                    type="date" 
-                    id="vendasDataFim" 
+                  <input
+                    type="date"
+                    id="vendasDataFim"
                     onchange="aplicarDatasPersonalizadasVendas()"
                     class="bg-transparent text-white font-semibold text-xs focus:outline-none border-b border-indigo-500/40"
                     title="Data final das vendas (deixe em branco para usar o último mês)"
@@ -428,13 +428,13 @@
                   15 dias
                 </span>
               </div>
-              <input 
-                type="range" 
-                id="sliderLeadTime" 
-                min="1" 
-                max="60" 
-                step="1" 
-                value="15" 
+              <input
+                type="range"
+                id="sliderLeadTime"
+                min="1"
+                max="60"
+                step="1"
+                value="15"
                 oninput="atualizarParametrosCompra()"
                 class="w-full range-amber cursor-pointer"
               >
@@ -459,13 +459,13 @@
                   45 dias
                 </span>
               </div>
-              <input 
-                type="range" 
-                id="sliderPeriodoEstoque" 
-                min="15" 
-                max="120" 
-                step="5" 
-                value="45" 
+              <input
+                type="range"
+                id="sliderPeriodoEstoque"
+                min="15"
+                max="120"
+                step="5"
+                value="45"
                 oninput="atualizarParametrosCompra()"
                 class="w-full range-cyan cursor-pointer"
               >
@@ -481,14 +481,14 @@
             </div>
           </div>
         </div>
-        
+
         <!-- PAINEL SUPERIOR DE INSPEÇÃO SAZONAL DO PRODUTO SELECIONADO -->
         <div id="skuSazonalidadePanel" class="hidden glass-panel rounded-2xl p-5 border-l-4 border-cyan-400">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
             <div>
               <span class="text-[10px] uppercase tracking-wider font-bold text-cyan-400">Histórico Mensal do SKU Selecionado</span>
               <h3 class="font-bold text-white text-sm" id="skuChartTitle">-</h3>
-              <p class="text-xs text-brand-muted" id="skuChartSubtitle">Consumo mês a mês ao longo do período histórico filtrado</p>
+              <p class="text-xs text-brand-muted" id="skuChartSubtitle">Quantidade movimentada mês a mês ao longo do período histórico filtrado</p>
             </div>
             <button onclick="selecionarProdutoHistorico(null)" class="bg-brand-bg hover:bg-brand-cardHover text-brand-muted hover:text-white border border-brand-border text-xs px-3 py-1.5 rounded-lg font-semibold transition">
               <i class="fa-solid fa-xmark mr-1"></i> Fechar Gráfico do Item
@@ -566,10 +566,10 @@
               <!-- CAMPO DE BUSCA -->
               <div class="relative w-full sm:w-56">
                 <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-brand-muted text-xs"></i>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   id="histBuscaProduto"
-                  placeholder="Filtrar código ou produto..." 
+                  placeholder="Filtrar código ou produto..."
                   oninput="renderHistoricoView()"
                   class="w-full pl-8 pr-3 py-1.5 text-xs bg-brand-bg border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-cyan-400"
                 >
@@ -614,7 +614,7 @@
       <!-- TAB 1: VISÃO GERAL (ESTOQUE & GIRO ATUAL SANKHYA)                     -->
       <!-- ===================================================================== -->
       <div id="content-visao-geral" class="hidden space-y-6">
-        
+
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
           <div class="glass-card rounded-2xl p-5 transition-all border border-cyan-500/30">
             <div class="flex items-center justify-between text-brand-muted mb-3">
@@ -757,7 +757,7 @@
               </h3>
               <p class="text-xs text-brand-muted">Considerando exclusivamente os locais <b>GALPÃO</b> e <b>ACESSÓRIOS</b> (sem matéria-prima).</p>
             </div>
-            
+
             <div class="flex flex-wrap items-center gap-2.5">
               <div class="flex flex-wrap items-center gap-2.5 bg-brand-bg border border-rose-500/40 rounded-lg px-3 py-1.5">
                 <label for="deadstockDiasSlider" class="text-[11px] font-semibold text-rose-300 whitespace-nowrap flex items-center gap-1">
@@ -1060,7 +1060,48 @@
     </div>
   </div>
 
+  <!-- MODAL DE MENSAGEM / AVISO (SEM ALERT NATIVO) -->
+  <div id="customNoticeModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl border border-brand-border max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-brand-border pb-2.5">
+        <h4 id="customNoticeTitle" class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-circle-info text-cyan-400"></i> Aviso
+        </h4>
+        <button type="button" onclick="fecharAvisoModal()" class="text-brand-muted hover:text-white p-1 rounded-lg bg-brand-bg">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p id="customNoticeMessage" class="text-xs text-brand-text leading-relaxed"></p>
+      <div class="flex justify-end pt-2">
+        <button type="button" onclick="fecharAvisoModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-1.5 rounded-lg transition">
+          Entendido
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    // =========================================================================
+    // AUXILIAR DE AVISO NÃO-BLOQUEANTE (SUBSTITUI ALERT NATIVO)
+    // =========================================================================
+    function exibirAviso(mensagem, titulo = 'Aviso do Sistema') {
+      const modal = document.getElementById('customNoticeModal');
+      const titleEl = document.getElementById('customNoticeTitle');
+      const msgEl = document.getElementById('customNoticeMessage');
+      if (modal && titleEl && msgEl) {
+        titleEl.innerHTML = `<i class="fa-solid fa-circle-info text-cyan-400"></i> ${titulo}`;
+        msgEl.textContent = mensagem;
+        modal.classList.remove('hidden');
+      } else {
+        console.warn(titulo + ':', mensagem);
+      }
+    }
+
+    function fecharAvisoModal() {
+      const modal = document.getElementById('customNoticeModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
     // =========================================================================
     // CONFIGURAÇÃO DO FIREBASE (PROJETO: dashboard-245b9)
     // =========================================================================
@@ -1073,7 +1114,13 @@
       appId: "1:962653906049:web:ec0df764fe7e9fd5f39980"
     };
 
-    firebase.initializeApp(firebaseConfig);
+    try {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+    } catch (err) {
+      console.error('Falha ao inicializar Firebase:', err);
+    }
     const db = firebase.firestore();
 
     function atualizarStatusFirebase(texto, cor = 'emerald') {
@@ -1088,12 +1135,12 @@
     }
 
     // =========================================================================
-    // REGRAS DE NEGÓCIO: IGNORAR MATÉRIA-PRIMA / FABRICAÇÃO PRÓPRIA (APENAS GALPÃO & ACESSÓRIOS)
+    // REGRAS DE NEGÓCIO: ENTRADAS COMPLETAS vs GIRO (GALPÃO & ACESSÓRIOS)
     // =========================================================================
     const CODIGOS_MATERIA_PRIMA = new Set([2108, 2110, 2111, 2014, 2015, 2016]);
 
     function isMateriaPrimaItem(codigo = 0, produto = '', grupo = '') {
-      const cod = parseInt(codigo) || 0;
+      const cod = parseInt(String(codigo || '').replace(/\D/g, ''), 10) || 0;
       if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
 
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
@@ -1109,6 +1156,8 @@
       return false;
     }
 
+    // Desconsiderar sempre apenas os 3 códigos de uso e consumo/combustível:
+    // 2329 (MATERIAL DE USO E CONSUMO), 2330 (USO E CONSUMO COMBUSTIVEL), 2331 (USO E CONSUMO ARLA 32)
     const CODIGOS_USO_CONSUMO_IGNORADOS = new Set([2329, 2330, 2331]);
 
     function isUsoConsumoIgnorado(codigo = 0, produto = '', grupo = '') {
@@ -1123,18 +1172,27 @@
       );
     }
 
+    function temEntradaValida(p) {
+      if (!p) return false;
+      const cod = p.Código || p.codigo;
+      const prod = p.Produto || p.produto;
+      const grp = p.Grupo || p.grupo;
+      if (isUsoConsumoIgnorado(cod, prod, grp)) return false;
+      const vCompra = Number(p.ValorCompra ?? p.valorCompra ?? 0) || 0;
+      const qCompra = Number(p.QtdCompra ?? p.qtdCompra ?? 0) || 0;
+      return vCompra > 0 || qCompra > 0;
+    }
+
     // Identifica Colunas 8mm / 10mm (qualquer tipo) e Telas (qualquer tipo) -> Fabricação Própria
     function isProdutoFabricacaoPropria(produto, grupo = '') {
       const pNorm = normalizeText(produto).replace(/[,]/g, '.');
       const gNorm = normalizeText(grupo).replace(/[,]/g, '.');
       const combinado = `${pNorm} ${gNorm}`;
 
-      // Qualquer tipo de TELA (Tela Concreto, Tela Soldada, Tela Pop, etc.)
       if (/\bTELAS?\b/.test(combinado)) {
         return true;
       }
 
-      // Qualquer tipo de COLUNA 8mm ou 10mm (ex: COLUNA 8,00MM, COLUNA 8MM, COLUNA 10,00MM, COLUNA 10MM)
       if (/\bCOLUNAS?\b/.test(combinado) && /\b(8(\.0+)?|10(\.0+)?)\s*MM\b/.test(combinado)) {
         return true;
       }
@@ -1525,7 +1583,6 @@
 
     let leadTimeDias = 15;
     let periodoEstoqueDias = 45;
-    let categoriaPlanejamentoAtiva = 'REVENDA';
 
     let selectedSkuHistorico = null;
     let novoMesProdutosBuffer = [];
@@ -1727,101 +1784,106 @@
       const file = event.target.files[0];
       if (!file) return;
 
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
-      let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, colDevVal = -1, colDevQtd = -1, headerRowIdx = 0;
-      for (let r = 0; r < Math.min(20, rawRows.length); r++) {
-        const row = rawRows[r] || [];
-        let foundCod = -1, foundProd = -1, foundFat = -1, foundQtd = -1, foundDevVal = -1, foundDevQtd = -1;
-        row.forEach((cell, c) => {
-          const val = String(cell || '').toLowerCase().trim();
-          const isDev = val.includes('dev');
-          if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) {
-            foundCod = c;
-          } else if ((val === 'código' || val === 'codigo') && foundCod === -1) {
-            foundCod = c;
+        let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, colDevVal = -1, colDevQtd = -1, headerRowIdx = 0;
+        for (let r = 0; r < Math.min(20, rawRows.length); r++) {
+          const row = rawRows[r] || [];
+          let foundCod = -1, foundProd = -1, foundFat = -1, foundQtd = -1, foundDevVal = -1, foundDevQtd = -1;
+          row.forEach((cell, c) => {
+            const val = String(cell || '').toLowerCase().trim();
+            const isDev = val.includes('dev');
+            if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) {
+              foundCod = c;
+            } else if ((val === 'código' || val === 'codigo') && foundCod === -1) {
+              foundCod = c;
+            }
+            if (val.includes('descriç') || val.includes('descric') || val === 'produto') {
+              foundProd = c;
+            }
+            if (isDev) {
+              if ((val.includes('faturam') || val.includes('venda') || val.includes('vlr') || val.includes('valor') || val.includes('total')) && foundDevVal === -1) {
+                foundDevVal = c;
+              }
+              if ((val.includes('qtd') || val.includes('quantidade')) && foundDevQtd === -1) {
+                foundDevQtd = c;
+              }
+            } else {
+              if (val.includes('vlr. vendas') || val.includes('faturam') || val.includes('total r$')) {
+                foundFat = c;
+              } else if ((val.includes('venda') || val === 'valor') && foundFat === -1) {
+                foundFat = c;
+              }
+              if (val.includes('qtd. neg. vendas') || val === 'quantidade') {
+                foundQtd = c;
+              } else if (val.includes('qtd') && foundQtd === -1) {
+                foundQtd = c;
+              }
+            }
+          });
+          if (foundProd !== -1 && (foundFat !== -1 || foundQtd !== -1)) {
+            headerRowIdx = r;
+            colCod = foundCod;
+            colProd = foundProd;
+            colFat = foundFat;
+            colQtd = foundQtd;
+            colDevVal = foundDevVal;
+            colDevQtd = foundDevQtd;
+            break;
           }
-          if (val.includes('descriç') || val.includes('descric') || val === 'produto') {
-            foundProd = c;
-          }
-          if (isDev) {
-            if ((val.includes('faturam') || val.includes('venda') || val.includes('vlr') || val.includes('valor') || val.includes('total')) && foundDevVal === -1) {
-              foundDevVal = c;
-            }
-            if ((val.includes('qtd') || val.includes('quantidade')) && foundDevQtd === -1) {
-              foundDevQtd = c;
-            }
-          } else {
-            if (val.includes('vlr. vendas') || val.includes('faturam') || val.includes('total r$')) {
-              foundFat = c;
-            } else if ((val.includes('venda') || val === 'valor') && foundFat === -1) {
-              foundFat = c;
-            }
-            if (val.includes('qtd. neg. vendas') || val === 'quantidade') {
-              foundQtd = c;
-            } else if (val.includes('qtd') && foundQtd === -1) {
-              foundQtd = c;
-            }
+        }
+
+        const items = [];
+        rawRows.slice(headerRowIdx + 1).forEach(row => {
+          if (!row || row.length < 2) return;
+          const nome = String(row[colProd] || '').trim();
+          if (!nome || nome.toLowerCase().includes('total')) return;
+          const cod = colCod !== -1 ? (parseInt(String(row[colCod]).replace(/\D/g, ''), 10) || 0) : 0;
+          if (isUsoConsumoIgnorado(cod, nome, '')) return;
+          if (isMateriaPrimaItem(cod, nome, '')) return;
+
+          const fatBruto = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
+          const devVal = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
+          const qtdBruta = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
+          const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+          const fatLiquido = fatBruto - devVal;
+          const qtdLiquida = qtdBruta - devQtd;
+          if (fatLiquido !== 0 || qtdLiquida !== 0 || fatBruto !== 0 || qtdBruta !== 0) {
+            items.push({
+              codigo: cod,
+              produto: nome,
+              un: 'UN',
+              qtd: qtdLiquida,
+              faturamento: fatLiquido,
+              qtdBruta,
+              faturamentoBruto: fatBruto,
+              devolucaoValor: devVal,
+              devolucaoQtd: devQtd
+            });
           }
         });
-        if (foundProd !== -1 && (foundFat !== -1 || foundQtd !== -1)) {
-          headerRowIdx = r;
-          colCod = foundCod;
-          colProd = foundProd;
-          colFat = foundFat;
-          colQtd = foundQtd;
-          colDevVal = foundDevVal;
-          colDevQtd = foundDevQtd;
-          break;
+
+        items.sort((a, b) => b.faturamento - a.faturamento);
+        novoMesProdutosBuffer = items;
+
+        const totalLiquidoPlanilha = items.reduce((acc, i) => acc + i.faturamento, 0);
+        const totalBrutoPlanilha = items.reduce((acc, i) => acc + i.faturamentoBruto, 0);
+        const totalDevPlanilha = items.reduce((acc, i) => acc + i.devolucaoValor, 0);
+
+        if (totalLiquidoPlanilha > 0) {
+          document.getElementById('novoMesFaturamento').value = totalLiquidoPlanilha.toFixed(2).replace('.', ',');
         }
+
+        const prev = document.getElementById('novoMesProdPreview');
+        prev.innerText = `${items.length} produtos extraídos (Saída Líquida: ${formatBRL(totalLiquidoPlanilha)} | Bruto: ${formatBRL(totalBrutoPlanilha)} | Dev.: ${formatBRL(totalDevPlanilha)}).`;
+        prev.classList.remove('hidden');
+      } catch (err) {
+        exibirAviso('Erro ao ler planilha do mês: ' + err.message, 'Erro de Importação');
       }
-
-      const items = [];
-      rawRows.slice(headerRowIdx + 1).forEach(row => {
-        if (!row || row.length < 2) return;
-        const nome = String(row[colProd] || '').trim();
-        if (!nome || nome.toLowerCase().includes('total')) return;
-        const cod = colCod !== -1 ? (parseInt(row[colCod]) || 0) : 0;
-        if (isMateriaPrimaItem(cod, nome, '')) return;
-
-        const fatBruto = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
-        const devVal = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
-        const qtdBruta = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
-        const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
-        const fatLiquido = fatBruto - devVal;
-        const qtdLiquida = qtdBruta - devQtd;
-        if (fatLiquido !== 0 || qtdLiquida !== 0 || fatBruto !== 0 || qtdBruta !== 0) {
-          items.push({
-            codigo: cod,
-            produto: nome,
-            un: 'UN',
-            qtd: qtdLiquida,
-            faturamento: fatLiquido,
-            qtdBruta,
-            faturamentoBruto: fatBruto,
-            devolucaoValor: devVal,
-            devolucaoQtd: devQtd
-          });
-        }
-      });
-
-      items.sort((a, b) => b.faturamento - a.faturamento);
-      novoMesProdutosBuffer = items;
-
-      const totalLiquidoPlanilha = items.reduce((acc, i) => acc + i.faturamento, 0);
-      const totalBrutoPlanilha = items.reduce((acc, i) => acc + i.faturamentoBruto, 0);
-      const totalDevPlanilha = items.reduce((acc, i) => acc + i.devolucaoValor, 0);
-
-      if (totalLiquidoPlanilha > 0) {
-        document.getElementById('novoMesFaturamento').value = totalLiquidoPlanilha.toFixed(2).replace('.', ',');
-      }
-
-      const prev = document.getElementById('novoMesProdPreview');
-      prev.innerText = `${items.length} produtos extraídos (Saída Líquida: ${formatBRL(totalLiquidoPlanilha)} | Bruto: ${formatBRL(totalBrutoPlanilha)} | Dev.: ${formatBRL(totalDevPlanilha)}).`;
-      prev.classList.remove('hidden');
     }
 
     async function salvarNovoMesNoHistorico() {
@@ -1831,7 +1893,7 @@
       const faturamento = parseNumericValue(document.getElementById('novoMesFaturamento').value);
 
       if (!mes || faturamento <= 0) {
-        alert('Informe o Mês de Referência e o Valor de Saída Líquida (R$).');
+        exibirAviso('Informe o Mês de Referência e o Valor de Saída Líquida (R$).', 'Campos Obrigatórios');
         return;
       }
 
@@ -1862,7 +1924,7 @@
       switchTab('planejamento-compras');
       await salvarHistoricoNoFirebase(historicoData);
 
-      alert(`Mês ${formatMesLabel(mes)} (${mes}) gravado no Firebase com sucesso!`);
+      exibirAviso(`Mês ${formatMesLabel(mes)} (${mes}) gravado no Firebase com sucesso!`, 'Histórico Atualizado');
     }
 
     // =========================================================================
@@ -1948,14 +2010,14 @@
         const cleanPayload = {
           updatedAt: payload.updatedAt || new Date().toISOString(),
           resumo: payload.resumo || [],
-          produtosMes: payload.produtosMes || []
+          produtosMes: (payload.produtosMes || []).filter(p => !isUsoConsumoIgnorado(p.codigo, p.produto, ''))
         };
         await db.collection('dashboard_superaco').doc('historico_consolidado').set(cleanPayload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
       } catch (err) {
         console.error('Erro ao salvar histórico no Firebase:', err);
         atualizarStatusFirebase('Erro ao salvar no Firebase', 'rose');
-        alert('Não foi possível salvar no Firebase. Detalhe: ' + err.message);
+        exibirAviso('Não foi possível salvar no Firebase. Detalhe: ' + err.message, 'Erro de Sincronização');
       }
     }
 
@@ -1968,7 +2030,7 @@
           dataInicial: document.getElementById('dataInicialInput').value,
           dataFinal: document.getElementById('dataFinalInput').value,
           incluirSucataBobina: document.getElementById('toggleSucataBobina').checked,
-          products: allUploadedProducts
+          products: allUploadedProducts.filter(p => !isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo))
         };
         await db.collection('dashboard_superaco').doc('operacao_atual').set(payload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
@@ -1994,7 +2056,7 @@
           historicoData = {
             updatedAt: data.updatedAt || null,
             resumo: data.resumo || [],
-            produtosMes: (data.produtosMes || []).filter(p => !isMateriaPrimaItem(p.codigo, p.produto, ''))
+            produtosMes: (data.produtosMes || []).filter(p => !isUsoConsumoIgnorado(p.codigo, p.produto, ''))
           };
           popularSeletorMesesHistorico();
           renderHistoricoView();
@@ -2013,7 +2075,9 @@
           }
           recalcularPeriodoDatas(false);
           if (Array.isArray(opData.products) && opData.products.length > 0) {
-            allUploadedProducts = opData.products.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+            allUploadedProducts = opData.products.filter(
+              p => !isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)
+            );
             aplicarFiltrosBase(false, false);
           }
         }
@@ -2051,14 +2115,15 @@
         const produtosLimpos = prodRows
           .filter(r => {
             if (!r['Mês'] || !/^\d{4}-\d{2}$/.test(String(r['Mês']).trim())) return false;
-            const cod = parseInt(r['Código']) || 0;
+            const cod = parseInt(String(r['Código'] || '').replace(/\D/g, ''), 10) || 0;
             const prod = String(r['Produto'] || '').trim();
+            if (isUsoConsumoIgnorado(cod, prod, '')) return false;
             return !isMateriaPrimaItem(cod, prod, '');
           })
           .map(r => ({
             fonte: String(r['Fonte'] || '').trim(),
             mes: String(r['Mês']).trim(),
-            codigo: parseInt(r['Código']) || 0,
+            codigo: parseInt(String(r['Código'] || '').replace(/\D/g, ''), 10) || 0,
             produto: String(r['Produto'] || '').trim(),
             un: String(r['Un.'] || '').trim(),
             qtd: parseNumericValue(r['Quantidade']),
@@ -2066,7 +2131,7 @@
           }));
 
         if (resumoLimpo.length === 0) {
-          alert('Não foi possível encontrar a aba "Resumo" na planilha selecionada.');
+          exibirAviso('Não foi possível encontrar a aba "Resumo" na planilha selecionada.', 'Aba Não Encontrada');
           return;
         }
 
@@ -2081,9 +2146,9 @@
         switchTab('planejamento-compras');
         await salvarHistoricoNoFirebase(historicoData);
 
-        alert('Histórico de Consumo & Produtos importado e salvo no Firebase (sem matéria-prima).');
+        exibirAviso('Histórico de Consumo & Produtos importado e salvo no Firebase.', 'Importação Concluída');
       } catch (err) {
-        alert('Erro ao ler histórico: ' + err.message);
+        exibirAviso('Erro ao ler histórico: ' + err.message, 'Erro de Leitura');
       } finally {
         inputEl.value = '';
       }
@@ -2310,7 +2375,7 @@
         : ultimaListaPlanejamentoFiltrada.filter(p => (p.sugestaoCompra || 0) > 0);
 
       if (!itensExportar || itensExportar.length === 0) {
-        alert('Nenhum item selecionado ou com sugestão de compra para exportar na cotação.');
+        exibirAviso('Nenhum item selecionado ou com sugestão de compra para exportar na cotação.', 'Cotação Vazia');
         return;
       }
 
@@ -2359,7 +2424,7 @@
 
       const mesesPresentesHistorico = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
+          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isUsoConsumoIgnorado(p.codigo, p.produto, '') && !isMateriaPrimaItem(p.codigo, p.produto, ''))
           .map(p => String(p.mes || '').trim())
       );
 
@@ -2371,7 +2436,7 @@
         .forEach(p => {
           const cod = parseInt(p.codigo) || 0;
 
-          // Ignora qualquer matéria-prima e itens de fabricação própria (Colunas 8/10mm e Telas)
+          if (isUsoConsumoIgnorado(cod, p.produto, '')) return;
           if (isMateriaPrimaItem(cod, p.produto, '')) return;
           if (isProdutoFabricacaoPropria(p.produto, '')) return;
           if (cod > 0 && allProductsByCode[cod] && estoqueRevendaMap[cod] === undefined) return;
@@ -2484,7 +2549,7 @@
       const mesesAtivosSet = new Set(resumoFiltrado.map(r => r.mes));
       const mesesReaisProdutos = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
+          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isUsoConsumoIgnorado(p.codigo, p.produto, '') && !isMateriaPrimaItem(p.codigo, p.produto, ''))
           .map(p => String(p.mes || '').trim())
       );
       const qtdMeses = resumoFiltrado.length > 0 ? resumoFiltrado.length : (mesesReaisProdutos.size || 1);
@@ -2567,7 +2632,7 @@
 
         const porMesMap = {};
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(p.mes) && !isMateriaPrimaItem(p.codigo, p.produto, '') && (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico))
+          .filter(p => mesesAtivosSet.has(p.mes) && !isUsoConsumoIgnorado(p.codigo, p.produto, '') && !isMateriaPrimaItem(p.codigo, p.produto, '') && (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico))
           .forEach(p => { porMesMap[p.mes] = (porMesMap[p.mes] || 0) + p.qtd; });
 
         skuEvolucaoChartInstance = new Chart(ctxSku, {
@@ -2652,8 +2717,8 @@
             : `<span class="text-brand-muted/50">-</span>`;
 
           return `
-            <tr onclick="selecionarProdutoHistorico('${p.key.replace(/'/g, "\'")}')" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
-              <td class="py-2.5 px-2 text-center" onclick="toggleSelecaoCompra(event, '${p.key.replace(/'/g, "\'")}')">
+            <tr onclick="selecionarProdutoHistorico('${p.key.replace(/'/g, "\\'")}')" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
+              <td class="py-2.5 px-2 text-center" onclick="toggleSelecaoCompra(event, '${p.key.replace(/'/g, "\\'")}')">
                 <input type="checkbox" ${isChecked ? 'checked' : ''} class="accent-amber-500 w-3.5 h-3.5 rounded cursor-pointer">
               </td>
               <td class="py-2.5 px-2 font-mono text-brand-muted">${idx + 1}º</td>
@@ -2684,7 +2749,7 @@
     function exportHistoricoExcel() {
       const resumoFiltrado = getMesesFiltradosHistorico();
       if (!resumoFiltrado || resumoFiltrado.length === 0) {
-        alert('Nenhum dado histórico carregado para exportar.');
+        exibirAviso('Nenhum dado histórico carregado para exportar.', 'Sem Dados Históricos');
         return;
       }
 
@@ -2784,11 +2849,6 @@
     }
 
     function formatPrecoMedio(p) {
-      const custo = p.CustoPosicao || p.CustoVenda || 0;
-      return custo > 0 ? formatBRL(custo) : '-';
-    }
-
-    function formatPrecoMedioTexto(p) {
       const custo = p.CustoPosicao || p.CustoVenda || 0;
       return custo > 0 ? formatBRL(custo) : '-';
     }
@@ -2986,12 +3046,19 @@
       return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
     }
 
+    // =========================================================================
+    // APLICAÇÃO DE FILTROS BASE:
+    // - ENTRADAS (COMPRAS) incluem TODOS os itens com ValorCompra > 0 ou
+    //   QtdCompra > 0 (inclusive matéria-prima, ex.: 2108, 2015, 1924, 1930,
+    //   1938, 1941, 1699 etc.), mesmo sem venda/saída ou estoque no recorte.
+    // - Ignoram-se sempre apenas 2329, 2330 e 2331.
+    // =========================================================================
     function aplicarFiltrosBase(showAlert = false, syncCloud = true) {
       const incluirSucataBobina = document.getElementById('toggleSucataBobina').checked;
 
       document.getElementById('header-filtro-label').innerText = incluirSucataBobina
-        ? 'Galpão e Acessórios (sem matéria-prima)'
-        : 'Galpão e Acessórios (sem matéria-prima, sucata e Bobina CA 60)';
+        ? 'entradas completas; giro em galpão e acessórios'
+        : 'entradas completas; giro sem sucata e Bobina CA 60';
 
       let parsedList = allUploadedProducts
         .filter(p => {
@@ -2999,18 +3066,21 @@
           const prod = p.Produto || p.produto;
           const grp = p.Grupo || p.grupo;
           if (isUsoConsumoIgnorado(cod, prod, grp)) return false;
-          const temCompra = (p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0;
-          if (!temCompra && isMateriaPrimaItem(cod, prod, grp)) return false;
-          if (!temCompra && !incluirSucataBobina && isSucataOuBobinaCA60(grp, prod)) return false;
+
+          const hasEntrada = temEntradaValida(p);
+          if (!hasEntrada && isMateriaPrimaItem(cod, prod, grp)) return false;
+          if (!hasEntrada && !incluirSucataBobina && isSucataOuBobinaCA60(grp, prod)) return false;
+
           const temEstoque = (p.Estoque || 0) !== 0;
           const temVendaOuDevolucao = (p.Faturamento || 0) !== 0 || (p.Quantidade || 0) !== 0 || (p['Peso (kg)'] || 0) !== 0;
-          return temEstoque || temVendaOuDevolucao || temCompra;
+          return temEstoque || temVendaOuDevolucao || hasEntrada;
         })
         .map(p => ({ ...p }));
 
       parsedList.sort((a, b) => b.Faturamento - a.Faturamento);
 
-      const totalFatDinamico = parsedList.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
+      const giroProducts = parsedList.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+      const totalFatDinamico = giroProducts.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
       let acum = 0;
 
       parsedList.forEach((p, idx) => {
@@ -3040,7 +3110,9 @@
           p.DiasCobertura = vendaDiariaQtd > 0 ? Math.round(estoqueReferencia / vendaDiariaQtd) : 999;
         }
 
-        if (p.Faturamento <= 0) {
+        if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) {
+          p.CurvaABC = 'Matéria-Prima';
+        } else if (p.Faturamento <= 0) {
           p.CurvaABC = 'Sem Saída';
         } else {
           acum += p.Faturamento;
@@ -3051,17 +3123,17 @@
         }
       });
 
-      deadstockList = calcularListaEstoqueParado(parsedList);
+      deadstockList = calcularListaEstoqueParado(giroProducts);
       displayedDeadstockList = [...deadstockList];
 
       rawProducts = parsedList;
-      rawGroups = generateGroupsFromProducts(rawProducts, totalFatDinamico);
+      rawGroups = generateGroupsFromProducts(giroProducts, totalFatDinamico);
       activeFilteredProducts = [...rawProducts];
       currentDisplayedProducts = [...rawProducts];
       expandedMenoresGrupos.clear();
       expandedTopGrupos.clear();
 
-      salvarBaseParaSimulador(rawProducts);
+      salvarBaseParaSimulador(giroProducts);
       populateCategoryDropdown();
       updateDashboardData();
       renderHistoricoView();
@@ -3071,10 +3143,13 @@
       }
 
       if (showAlert) {
-        alert(`Estoque e giro atualizados no Firebase (Galpão e Acessórios, sem matéria-prima)! (${parsedList.length} SKUs ativos)`);
+        exibirAviso(`Dados atualizados com sucesso! (${parsedList.length} SKUs ativos • Entradas válidas mantidas).`, 'Planilha Carregada');
       }
     }
 
+    // =========================================================================
+    // LEITURA DE PLANILHAS (.XLS, .XLSX, .CSV, .XML — INCLUINDO GIRO DEZ 2026)
+    // =========================================================================
     async function handleFileUpload(event) {
       const inputEl = event.target;
       const files = inputEl.files;
@@ -3112,6 +3187,7 @@
 
                 if (val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material') colProd = c;
                 if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod')) colGrupo = c;
+
                 if (val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
                   if (colCompraVal === -1) colCompraVal = c;
                 } else if (val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
@@ -3164,13 +3240,29 @@
                 lowerNome === 'total'
               ) return;
 
-              const cod = colCod !== -1 ? (parseInt(String(row[colCod]).replace(/\D/g, '')) || 0) : 0;
+              const cod = colCod !== -1 ? (parseInt(String(row[colCod]).replace(/\D/g, ''), 10) || 0) : 0;
               const grupo = colGrupo !== -1 ? String(row[colGrupo] || 'GERAL').trim().toUpperCase() : 'GERAL';
 
-              // Ignora códigos de uso e consumo/combustível (2329, 2330, 2331)
+              // Desconsiderar sempre apenas os 3 códigos de uso e consumo/combustível: 2329, 2330 e 2331
               if (isUsoConsumoIgnorado(cod, nome, grupo)) return;
 
-              if (colLocal !== -1) {
+              const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
+              const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
+              const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
+              const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
+              const compraVal = colCompraVal !== -1 ? parseNumericValue(row[colCompraVal]) : 0;
+              const compraQtd = colCompraQtd !== -1 ? parseNumericValue(row[colCompraQtd]) : 0;
+              const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+              const est = colEstoque !== -1 ? parseNumericValue(row[colEstoque]) : 0;
+              const custo = colCusto !== -1 ? parseNumericValue(row[colCusto]) : 0;
+              const custoVenda = colCustoVenda !== -1 ? parseNumericValue(row[colCustoVenda]) : 0;
+              const cmvUnit = colCMV !== -1 ? parseNumericValue(row[colCMV]) : 0;
+              const valEst = colValorEstoque !== -1 ? parseNumericValue(row[colValorEstoque]) : 0;
+
+              const temEntradaLinha = compraVal > 0 || compraQtd > 0;
+
+              // Filtro de local aplica-se ao giro/estoque de galpão e acessórios, mas NÃO descarta itens com entrada
+              if (colLocal !== -1 && !temEntradaLinha) {
                 const localNorm = normalizeText(row[colLocal]);
                 if (localNorm) {
                   if (CODIGOS_SOMENTE_ACESSORIOS.has(cod)) {
@@ -3181,20 +3273,7 @@
                 }
               }
 
-              const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
-              const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
-              const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
-              const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
-              const compraVal = colCompraVal !== -1 ? parseNumericValue(row[colCompraVal]) : 0;
-              const compraQtd = colCompraQtd !== -1 ? parseNumericValue(row[colCompraQtd]) : 0;
-              const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
-              const periodoEntradaAtual = compraQtd > 0 ? obterRotuloPeriodoEntrada(null) : '';
-              const est = colEstoque !== -1 ? parseNumericValue(row[colEstoque]) : 0;
-              const custo = colCusto !== -1 ? parseNumericValue(row[colCusto]) : 0;
-              const custoVenda = colCustoVenda !== -1 ? parseNumericValue(row[colCustoVenda]) : 0;
-              const cmvUnit = colCMV !== -1 ? parseNumericValue(row[colCMV]) : 0;
-              const valEst = colValorEstoque !== -1 ? parseNumericValue(row[colValorEstoque]) : 0;
-
+              const periodoEntradaAtual = temEntradaLinha ? obterRotuloPeriodoEntrada(null) : '';
               const key = cod > 0 ? `COD_${cod}` : lowerNome;
               totalLinhasLidas++;
 
@@ -3255,7 +3334,7 @@
 
         const listaFinal = Object.values(itemMap);
         if (listaFinal.length === 0 || totalLinhasLidas === 0) {
-          alert('Nenhuma linha válida de Galpão/Acessórios foi identificada nas planilhas selecionadas.');
+          exibirAviso('Nenhuma linha válida foi identificada nas planilhas selecionadas.', 'Planilha Sem Dados');
           return;
         }
 
@@ -3301,7 +3380,7 @@
         aplicarFiltrosBase(true, true);
       } catch (err) {
         console.error('Erro na leitura das planilhas:', err);
-        alert('Erro ao processar a planilha: ' + err.message);
+        exibirAviso('Erro ao processar a planilha: ' + err.message, 'Erro ao Ler Planilha');
       } finally {
         inputEl.value = '';
       }
@@ -3346,13 +3425,13 @@
     function enviarParaSimuladorOfertas() {
       const base = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
       if (!base || base.length === 0) {
-        alert("Carregue as planilhas antes de enviar para o Simulador de Ofertas.");
+        exibirAviso("Carregue as planilhas antes de enviar para o Simulador de Ofertas.", "Sem Dados");
         return;
       }
 
       const itensExcesso = base.filter(isItemExcessoOuSemGiro);
       if (itensExcesso.length === 0) {
-        alert("Nenhum item em excesso ou sem giro encontrado no filtro atual.");
+        exibirAviso("Nenhum item em excesso ou sem giro encontrado no filtro atual.", "Sem Itens em Excesso");
         return;
       }
 
@@ -3404,25 +3483,30 @@
       });
     }
 
+    // =========================================================================
+    // ATUALIZAÇÃO DOS KPIS:
+    // - ENTRADAS (COMPRAS) soma ValorCompra e conta SKUs com entrada válida
+    //   (ValorCompra > 0 ou QtdCompra > 0), exceto 2329, 2330 e 2331.
+    // =========================================================================
     function updateDashboardData() {
       const incluirSucataBobina = document.getElementById('toggleSucataBobina').checked;
-      const totalFat = rawProducts.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
-      const totalWeight = rawProducts.reduce((acc, p) => acc + (p['Peso (kg)'] || 0), 0);
+      const giroProducts = rawProducts.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+
+      const totalFat = giroProducts.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
+      const totalWeight = giroProducts.reduce((acc, p) => acc + (p['Peso (kg)'] || 0), 0);
       const totalDeadstockVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
       const precoMedioKgGlobal = totalWeight > 0 ? (totalFat / totalWeight) : 0;
-      
-      const prodsComVenda = rawProducts.filter(p => p.Quantidade > 0 && p.Estoque > 0 && p.DiasCobertura < 999);
-      const coberturaMedia = prodsComVenda.length > 0 
-        ? Math.round(prodsComVenda.reduce((acc, p) => acc + p.DiasCobertura, 0) / prodsComVenda.length) 
+
+      const prodsComVenda = giroProducts.filter(p => p.Quantidade > 0 && p.Estoque > 0 && p.DiasCobertura < 999);
+      const coberturaMedia = prodsComVenda.length > 0
+        ? Math.round(prodsComVenda.reduce((acc, p) => acc + p.DiasCobertura, 0) / prodsComVenda.length)
         : 0;
 
-      const itensComEntradaValida = rawProducts.filter(
-        p => !isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo) && (p.ValorCompra || 0) > 0
-      );
-      const totalComprasVal = itensComEntradaValida.reduce((acc, p) => acc + (p.ValorCompra || 0), 0);
+      const itensComEntradaValida = rawProducts.filter(p => temEntradaValida(p));
+      const totalComprasVal = itensComEntradaValida.reduce((acc, p) => acc + (Number(p.ValorCompra) || 0), 0);
       const itensCompradosCount = itensComEntradaValida.length;
-      const totalDevQtd = rawProducts.reduce((acc, p) => acc + (p.QtdDevolucao || 0), 0);
-      const itensDevCount = rawProducts.filter(p => (p.QtdDevolucao || 0) > 0).length;
+      const totalDevQtd = rawProducts.reduce((acc, p) => acc + (Number(p.QtdDevolucao) || 0), 0);
+      const itensDevCount = rawProducts.filter(p => (Number(p.QtdDevolucao) || 0) > 0).length;
 
       const kpiComprasEl = document.getElementById('kpi-compras');
       const kpiComprasQtdEl = document.getElementById('kpi-compras-qtd');
@@ -3441,7 +3525,7 @@
       document.getElementById('kpi-estoque-parado-qtd').innerText = `${deadstockList.length} SKUs sem Giro`;
       document.getElementById('kpi-cobertura-dias').innerText = `${coberturaMedia} Dias`;
       document.getElementById('tab-count-deadstock').innerText = deadstockList.length;
-      document.getElementById('tab-count-items').innerText = rawProducts.length;
+      document.getElementById('tab-count-items').innerText = giroProducts.length;
 
       renderTopGroupsList();
       renderDeadstockTable();
@@ -3525,6 +3609,7 @@
       const ultimoMesSaidaPorChave = new Map();
       const saidasPorMesEChave = new Map();
       (historicoData.produtosMes || []).forEach(pm => {
+        if (isUsoConsumoIgnorado(pm.codigo, pm.produto, '')) return;
         if (isMateriaPrimaItem(pm.codigo, pm.produto, '')) return;
         const mes = String(pm.mes || '').trim();
         if (!/^\d{4}-\d{2}$/.test(mes)) return;
@@ -3572,6 +3657,7 @@
       const lista = fonteList
         .filter(p => {
           if ((p.Estoque || 0) <= 0) return false;
+          if (isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
           if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
 
           const codNorm = normalizarCodigoChave(p.Código);
@@ -3617,7 +3703,8 @@
     }
 
     function recalcularEstoqueParadoPorPeriodo() {
-      deadstockList = calcularListaEstoqueParado(rawProducts);
+      const giroProducts = rawProducts.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+      deadstockList = calcularListaEstoqueParado(giroProducts);
       const rangeVal = document.getElementById('deadstockRangeFilter')
         ? document.getElementById('deadstockRangeFilter').value
         : 'ALL';
@@ -3928,7 +4015,7 @@
 
       const parsed = parseNumericValue(trimmed);
       if (!Number.isFinite(parsed) || parsed <= 0) {
-        alert('Informe um peso unitário maior que zero (ex: 4,25 ou 12.500).');
+        exibirAviso('Informe um peso unitário maior que zero (ex: 4,25 ou 12.500).', 'Valor Inválido');
         renderProductsTable(currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts);
         return;
       }
@@ -4027,7 +4114,8 @@
         options: { responsive: true, maintainAspectRatio: false, cutout: '70%' }
       });
 
-      const topProds = rawProducts.filter(p => p.Faturamento > 0).slice(0, 8);
+      const giroProducts = rawProducts.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+      const topProds = giroProducts.filter(p => p.Faturamento > 0).slice(0, 8);
       if (topProds.length > 0) {
         document.getElementById('top-product-champion').innerHTML = `Item Líder de Giro: <b>${topProds[0].Produto}</b>`;
         document.getElementById('top-product-val').innerText = formatBRL(topProds[0].Faturamento);
@@ -4069,7 +4157,8 @@
         const top3Names = rawGroups.slice(0, 3).map(g => g.name).join(', ');
         document.getElementById('insight-concentracao').innerText = `Os grupos ${top3Names} concentram a maior parte do giro de Galpão e Acessórios, exigindo monitoramento contínuo de lead time e estoque de segurança.`;
       }
-      const totalWeight = rawProducts.reduce((acc, p) => acc + (p['Peso (kg)'] || 0), 0);
+      const giroProducts = rawProducts.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
+      const totalWeight = giroProducts.reduce((acc, p) => acc + (p['Peso (kg)'] || 0), 0);
       document.getElementById('insight-margem').innerText = `Volume total movimentado de ${formatKG(totalWeight)} na operação atual, orientando capacidade de pátio, descarga e frequência de entregas.`;
       const totalDeadVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
       document.getElementById('insight-cauda').innerText = `${deadstockList.length} itens sem saída somam ${formatBRL(totalDeadVal)} imobilizados. Recomenda-se travar novas compras e direcionar ao Simulador de Ofertas.`;
@@ -4094,7 +4183,7 @@
     function exportToExcel() {
       const listToExport = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
       if (!listToExport || listToExport.length === 0) {
-        alert("Nenhum dado para exportar.");
+        exibirAviso("Nenhum dado para exportar.", "Sem Dados");
         return;
       }
       const rows = listToExport.map((p, idx) => ({
@@ -4119,7 +4208,7 @@
 
     function exportDeadstockExcel() {
       if (!displayedDeadstockList || displayedDeadstockList.length === 0) {
-        alert("Nenhum item em estoque parado para exportar.");
+        exibirAviso("Nenhum item em estoque parado para exportar.", "Sem Itens Parados");
         return;
       }
       const rows = displayedDeadstockList.map(p => ({
