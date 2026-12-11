@@ -625,7 +625,7 @@
             </div>
             <div class="flex items-baseline justify-between">
               <span class="text-2xl font-extrabold text-cyan-300 tracking-tight" id="kpi-compras">R$ 0,00</span>
-              <span class="text-xs font-medium text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded-full" id="kpi-compras-qtd">0 itens</span>
+              <span class="text-xs font-medium text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded-full" id="kpi-compras-qtd">0 SKUs</span>
             </div>
             <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-compras">entradas registradas no período • Dev: 0</p>
           </div>
@@ -1107,6 +1107,20 @@
       }
 
       return false;
+    }
+
+    const CODIGOS_USO_CONSUMO_IGNORADOS = new Set([2329, 2330, 2331]);
+
+    function isUsoConsumoIgnorado(codigo = 0, produto = '', grupo = '') {
+      const cod = parseInt(String(codigo || '').replace(/\D/g, ''), 10) || 0;
+      if (CODIGOS_USO_CONSUMO_IGNORADOS.has(cod)) return true;
+
+      const combinado = `${normalizeText(produto)} ${normalizeText(grupo)}`.replace(/[-_]/g, ' ');
+      return (
+        combinado.includes('MATERIAL DE USO E CONSUMO') ||
+        combinado.includes('USO E CONSUMO COMBUSTIVEL') ||
+        combinado.includes('USO E CONSUMO ARLA 32')
+      );
     }
 
     // Identifica Colunas 8mm / 10mm (qualquer tipo) e Telas (qualquer tipo) -> Fabricação Própria
@@ -2981,11 +2995,16 @@
 
       let parsedList = allUploadedProducts
         .filter(p => {
-          if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
-          if (!incluirSucataBobina && isSucataOuBobinaCA60(p.Grupo, p.Produto)) return false;
+          const cod = p.Código || p.codigo;
+          const prod = p.Produto || p.produto;
+          const grp = p.Grupo || p.grupo;
+          if (isUsoConsumoIgnorado(cod, prod, grp)) return false;
+          const temCompra = (p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0;
+          if (!temCompra && isMateriaPrimaItem(cod, prod, grp)) return false;
+          if (!temCompra && !incluirSucataBobina && isSucataOuBobinaCA60(grp, prod)) return false;
           const temEstoque = (p.Estoque || 0) !== 0;
           const temVendaOuDevolucao = (p.Faturamento || 0) !== 0 || (p.Quantidade || 0) !== 0 || (p['Peso (kg)'] || 0) !== 0;
-          return temEstoque || temVendaOuDevolucao;
+          return temEstoque || temVendaOuDevolucao || temCompra;
         })
         .map(p => ({ ...p }));
 
@@ -3075,7 +3094,7 @@
             const worksheet = workbook.Sheets[sheetName];
             const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-            let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1;
+            let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
             let colPeso = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
             let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1;
             let headerRowIdx = -1;
@@ -3094,7 +3113,7 @@
                 if (val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material') colProd = c;
                 if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod')) colGrupo = c;
                 if (val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
-                  // Ignorado: considera-se apenas a quantidade de entrada (QtdCompra)
+                  if (colCompraVal === -1) colCompraVal = c;
                 } else if (val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
                   if (colCompraQtd === -1) colCompraQtd = c;
                 } else if (val.includes('qtd. neg. dev') || val.includes('qtd dev') || val.includes('dev. vendas') || val.includes('devoluc')) {
@@ -3118,7 +3137,7 @@
                 if (val.includes('valor') && val.includes('estoque')) colValorEstoque = c;
               });
 
-              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1)) {
+              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;
               }
@@ -3148,8 +3167,8 @@
               const cod = colCod !== -1 ? (parseInt(String(row[colCod]).replace(/\D/g, '')) || 0) : 0;
               const grupo = colGrupo !== -1 ? String(row[colGrupo] || 'GERAL').trim().toUpperCase() : 'GERAL';
 
-              // Ignora qualquer item de matéria-prima
-              if (isMateriaPrimaItem(cod, nome, grupo)) return;
+              // Ignora códigos de uso e consumo/combustível (2329, 2330, 2331)
+              if (isUsoConsumoIgnorado(cod, nome, grupo)) return;
 
               if (colLocal !== -1) {
                 const localNorm = normalizeText(row[colLocal]);
@@ -3166,7 +3185,7 @@
               const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
               const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
               const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
-              const compraVal = 0;
+              const compraVal = colCompraVal !== -1 ? parseNumericValue(row[colCompraVal]) : 0;
               const compraQtd = colCompraQtd !== -1 ? parseNumericValue(row[colCompraQtd]) : 0;
               const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
               const periodoEntradaAtual = compraQtd > 0 ? obterRotuloPeriodoEntrada(null) : '';
@@ -3261,6 +3280,9 @@
               item.Faturamento = prev.Faturamento;
               item.Quantidade = prev.Quantidade || 0;
               item['Peso (kg)'] = prev['Peso (kg)'] || 0;
+            }
+            if ((!item.ValorCompra || item.ValorCompra === 0) && (prev.ValorCompra || 0) > 0) {
+              item.ValorCompra = prev.ValorCompra;
             }
             if ((!item.QtdCompra || item.QtdCompra === 0) && (prev.QtdCompra || 0) > 0) {
               item.QtdCompra = prev.QtdCompra;
@@ -3394,8 +3416,11 @@
         ? Math.round(prodsComVenda.reduce((acc, p) => acc + p.DiasCobertura, 0) / prodsComVenda.length) 
         : 0;
 
-      const totalComprasVal = rawProducts.reduce((acc, p) => acc + (p.ValorCompra || 0), 0);
-      const itensCompradosCount = rawProducts.filter(p => (p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0).length;
+      const itensComEntradaValida = rawProducts.filter(
+        p => !isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo) && (p.ValorCompra || 0) > 0
+      );
+      const totalComprasVal = itensComEntradaValida.reduce((acc, p) => acc + (p.ValorCompra || 0), 0);
+      const itensCompradosCount = itensComEntradaValida.length;
       const totalDevQtd = rawProducts.reduce((acc, p) => acc + (p.QtdDevolucao || 0), 0);
       const itensDevCount = rawProducts.filter(p => (p.QtdDevolucao || 0) > 0).length;
 
@@ -4042,72 +4067,65 @@
     function updateInsights() {
       if (rawGroups.length >= 3) {
         const top3Names = rawGroups.slice(0, 3).map(g => g.name).join(', ');
-        const top3Val = rawGroups.slice(0, 3).reduce((acc, g) => acc + g.total, 0);
-        const top3Pct = rawGroups.slice(0, 3).reduce((acc, g) => acc + g.share, 0).toFixed(1);
-        document.getElementById('insight-concentracao').innerHTML = 
-          `Apenas <b>3 Grupos principais</b> (${top3Names}) concentram <b>${top3Pct}% (${formatBRL(top3Val)})</b> do giro e devem ter prioridade absoluta no orçamento de compras.`;
+        document.getElementById('insight-concentracao').innerText = `Os grupos ${top3Names} concentram a maior parte do giro de Galpão e Acessórios, exigindo monitoramento contínuo de lead time e estoque de segurança.`;
       }
-      const totalComprasPeriodo = rawProducts.reduce((acc, p) => acc + (p.ValorCompra || 0), 0);
-      const totalFatPeriodo = rawProducts.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
-      const margemEl = document.getElementById('insight-margem');
-      if (margemEl && (totalComprasPeriodo > 0 || totalFatPeriodo > 0)) {
-        margemEl.innerHTML =
-          `No recorte atual (Galpão e Acessórios), as <b>entradas de compras somam ${formatBRL(totalComprasPeriodo)}</b> frente a <b>${formatBRL(totalFatPeriodo)} em saídas</b>.`;
-      }
-
-      if (deadstockList.length > 0) {
-        const totalDeadVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
-        const compradosSemSaida = deadstockList.filter(p => (p.QtdCompra || 0) > 0 || (p.ValorCompra || 0) > 0);
-        const notaCompras = compradosSemSaida.length > 0
-          ? ` Destes, <b>${compradosSemSaida.length} SKUs</b> receberam entrada no período sem saída registrada.`
-          : '';
-        document.getElementById('insight-cauda').innerHTML = 
-          `Existem <b>${deadstockList.length} itens de Galpão/Acessórios sem saída</b> somando <b>${formatBRL(totalDeadVal)}</b> parados. Bloqueie novas compras desses SKUs até reduzir o saldo.${notaCompras}`;
-      }
+      const totalWeight = rawProducts.reduce((acc, p) => acc + (p['Peso (kg)'] || 0), 0);
+      document.getElementById('insight-margem').innerText = `Volume total movimentado de ${formatKG(totalWeight)} na operação atual, orientando capacidade de pátio, descarga e frequência de entregas.`;
+      const totalDeadVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
+      document.getElementById('insight-cauda').innerText = `${deadstockList.length} itens sem saída somam ${formatBRL(totalDeadVal)} imobilizados. Recomenda-se travar novas compras e direcionar ao Simulador de Ofertas.`;
     }
 
-    function applySearchAndCategoryFilters() {
-      const term = (document.getElementById('searchInput').value || '').toLowerCase();
+    function handleSearch(query) {
+      const q = query.toLowerCase().trim();
       const cat = document.getElementById('categoryFilter').value;
-
-      activeFilteredProducts = rawProducts.filter(p => {
-        const matchesSearch = !term ||
-          p.Produto.toLowerCase().includes(term) ||
-          String(p.Código).toLowerCase().includes(term) ||
-          (p.Grupo || '').toLowerCase().includes(term);
-        const matchesCat = cat === 'ALL' || p.Grupo === cat;
-        return matchesSearch && matchesCat;
+      const filtered = activeFilteredProducts.filter(p => {
+        const matchCat = cat === 'ALL' || p.Grupo === cat;
+        const matchText = !q || p.Produto.toLowerCase().includes(q) || p.Grupo.toLowerCase().includes(q) || String(p.Código || '').includes(q);
+        return matchCat && matchText;
       });
-
-      renderProductsTable(activeFilteredProducts);
+      renderProductsTable(filtered);
     }
 
-    function handleSearch() { applySearchAndCategoryFilters(); }
-    function filterByCategory() { applySearchAndCategoryFilters(); }
+    function filterByCategory(category) {
+      activeFilteredProducts = category === 'ALL' ? [...rawProducts] : rawProducts.filter(p => p.Grupo === category);
+      handleSearch(document.getElementById('searchInput').value);
+    }
 
     function exportToExcel() {
-      if (!currentDisplayedProducts || currentDisplayedProducts.length === 0) return;
-      const rows = currentDisplayedProducts.map((p, idx) => ({
-        'Posição': p['Posição'] || idx + 1, 'Código': p.Código || '', 'Produto': p.Produto, 'Grupo': p.Grupo,
+      const listToExport = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
+      if (!listToExport || listToExport.length === 0) {
+        alert("Nenhum dado para exportar.");
+        return;
+      }
+      const rows = listToExport.map((p, idx) => ({
+        'Posição': p['Posição'] || idx + 1,
+        'Código': p.Código || '',
+        'Produto': p.Produto,
+        'Grupo': p.Grupo,
         'Saídas (R$)': Number((p.Faturamento || 0).toFixed(2)),
-        'Qtd Saída (Un)': Number(getQtdSaidaEfetivaUn(p).toFixed(0)),
+        'Qtd Saída': Number(getQtdSaidaEfetivaUn(p).toFixed(2)),
         'Peso Saída (kg)': Number(getPesoSaidaEfetivoKg(p).toFixed(3)),
         'Peso Unit. (kg)': getPesoUnitarioKg(p) !== null ? Number(getPesoUnitarioKg(p).toFixed(3)) : '',
-        'Custo Unit. (R$)': p.CustoPosicao || p.CustoVenda || 0,
+        'Custo Unit. (R$)': Number((p.CustoPosicao || p.CustoVenda || 0).toFixed(2)),
         'Qtd Disponível': formatQtdDisponivelExport(p),
-        'Cobertura (Dias)': p.DiasCobertura === 999 ? 'Sem Giro' : p.DiasCobertura,
-        'Curva': p.CurvaABC || 'Curva C'
+        'Cobertura (Dias)': p.Estoque <= 0 ? 0 : (p.DiasCobertura === 999 ? 'Sem Giro' : p.DiasCobertura),
+        'Prioridade Compra': p.CurvaABC || 'Curva C'
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Cobertura_Compras');
-      XLSX.writeFile(wb, 'Cobertura_Estoque_Compras_Superaco.xlsx');
+      XLSX.writeFile(wb, 'Cobertura_Estoque_Compras.xlsx');
     }
 
     function exportDeadstockExcel() {
-      if (!displayedDeadstockList || displayedDeadstockList.length === 0) return;
+      if (!displayedDeadstockList || displayedDeadstockList.length === 0) {
+        alert("Nenhum item em estoque parado para exportar.");
+        return;
+      }
       const rows = displayedDeadstockList.map(p => ({
-        'Código': p.Código || '', 'Produto': p.Produto, 'Grupo': p.Grupo,
+        'Código': p.Código || '',
+        'Produto': p.Produto,
+        'Grupo': p.Grupo,
         'Qtd Disponível': formatQtdDisponivelExport(p),
         'Custo Unit. (R$)': Number((p.CustoPosicao || 0).toFixed(2)),
         'Capital Parado (R$)': Number((p.ValorEstoque || 0).toFixed(2)),
@@ -4116,35 +4134,35 @@
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Estoque_Parado');
-      XLSX.writeFile(wb, 'Estoque_Parado_Bloquear_Compras.xlsx');
+      XLSX.writeFile(wb, 'Estoque_Parado_Bloqueio_Compras.xlsx');
     }
 
     function generatePDFReport() {
       const element = document.getElementById('pdf-report-area');
       const opt = {
-        margin: [10, 10, 10, 10],
-        filename: 'Relatorio_Compras_Estoque_Superaco.pdf',
+        margin: 0.3,
+        filename: `Relatorio_Compras_Estoque_Superaco_${new Date().toISOString().slice(0, 10)}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0B0F17' },
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
       };
       html2pdf().set(opt).from(element).save();
     }
 
     // =========================================================================
-    // INICIALIZAÇÃO AUTOMÁTICA (CARREGA TUDO DO FIREBASE AO ABRIR)
+    // INICIALIZAÇÃO AUTOMÁTICA (CARREGA DO FIREBASE)
     // =========================================================================
-    window.addEventListener('DOMContentLoaded', async () => {
+    window.addEventListener('DOMContentLoaded', () => {
       recalcularPeriodoDatas(false);
-      switchTab('planejamento-compras');
       atualizarParametrosCompra();
-      await carregarDadosDoFirebase();
+      switchTab('planejamento-compras');
+      carregarDadosDoFirebase();
     });
   </script>
 
-  <!-- TOAST DE CONFIRMAÇÃO DE AÇÃO EM COMPRAS -->
-  <div id="compraToast" class="hidden fixed bottom-5 right-5 z-50 bg-brand-card border border-cyan-500/40 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 transition-all">
-    <i class="fa-solid fa-circle-check text-cyan-400"></i>
+  <!-- TOAST DE CONFIRMAÇÃO RÁPIDA DE AÇÕES DE COMPRA -->
+  <div id="compraToast" class="hidden fixed bottom-5 right-5 z-50 bg-brand-card border border-cyan-500/40 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2">
+    <i class="fa-solid fa-circle-check text-emerald-400"></i>
     <span id="compraToastMsg">Ação concluída</span>
   </div>
 </body>
