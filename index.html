@@ -2180,6 +2180,25 @@
       renderHistoricoView();
     }
 
+    function obterRotuloPeriodoEntrada(p) {
+      if (p && p.PeriodoCompra) return p.PeriodoCompra;
+      const iniEl = document.getElementById('dataInicialInput');
+      const fimEl = document.getElementById('dataFinalInput');
+      const ini = iniEl ? iniEl.value : '';
+      const fim = fimEl ? fimEl.value : '';
+      if (ini && fim) {
+        const mIni = ini.slice(0, 7);
+        const mFim = fim.slice(0, 7);
+        if (mIni === mFim) {
+          return `no mês ${formatMesLabel(mFim)}`;
+        }
+        return `de ${formatMesLabel(mIni)} a ${formatMesLabel(mFim)}`;
+      }
+      if (fim) return `no mês ${formatMesLabel(fim.slice(0, 7))}`;
+      if (ini) return `no mês ${formatMesLabel(ini.slice(0, 7))}`;
+      return `no mês ${formatMesLabel(getMesCalendarioAtual())}`;
+    }
+
     // =========================================================================
     // CONSOLIDAÇÃO DA LISTA DE PLANEJAMENTO DE COMPRAS (REVENDA vs MATÉRIA-PRIMA)
     // =========================================================================
@@ -2516,6 +2535,9 @@
 
           const compraRecenteVal = prodAtualObj ? (Number(prodAtualObj.ValorCompra) || 0) : 0;
           const compraRecenteQtd = prodAtualObj ? (Number(prodAtualObj.QtdCompra) || 0) : 0;
+          const compraPeriodoLabel = (compraRecenteVal > 0 || compraRecenteQtd > 0)
+            ? obterRotuloPeriodoEntrada(prodAtualObj)
+            : '';
           const devRecenteQtd = prodAtualObj ? (Number(prodAtualObj.QtdDevolucao) || 0) : 0;
           const custoCompraUnit = compraRecenteQtd > 0 ? (compraRecenteVal / compraRecenteQtd) : 0;
           const custoUnitario = custoPorCodigoMap[p.codigo] || custoCompraUnit || 0;
@@ -2531,6 +2553,7 @@
             custoCompraUnit,
             compraRecenteVal,
             compraRecenteQtd,
+            compraPeriodoLabel,
             devRecenteQtd,
             valorEstimadoCompra,
             statusCode
@@ -2733,7 +2756,7 @@
               <td class="py-2.5 px-2 font-mono text-brand-muted">${p.codigo || '-'}</td>
               <td class="py-2.5 px-2.5 font-semibold text-white">
                 <div>${p.produto}</div>
-                ${(p.compraRecenteVal > 0 || p.compraRecenteQtd > 0) ? `<div class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded">Entrou: ${formatBRL(p.compraRecenteVal)}${p.compraRecenteQtd > 0 ? ` (${formatNum(p.compraRecenteQtd, 2)} • ${formatBRL(p.custoCompraUnit)}/un)` : ''}</div>` : ''}
+                ${(p.compraRecenteVal > 0 || p.compraRecenteQtd > 0) ? `<div class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded">Última entrada: ${p.compraPeriodoLabel || obterRotuloPeriodoEntrada(p)} • ${formatBRL(p.compraRecenteVal)}${p.compraRecenteQtd > 0 ? ` (${formatNum(p.compraRecenteQtd, 2)} • ${formatBRL(p.custoCompraUnit)}/un)` : ''}</div>` : ''}
                 ${p.devRecenteQtd > 0 ? `<div class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded ml-1">Dev: ${formatNum(p.devRecenteQtd, 2)}</div>` : ''}
               </td>
               <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${formatNum(p.qtdTotal, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}</td>
@@ -3271,6 +3294,7 @@ function formatPrecoMedio(p) {
               const compraVal = colCompraVal !== -1 ? parseNumericValue(row[colCompraVal]) : 0;
               const compraQtd = colCompraQtd !== -1 ? parseNumericValue(row[colCompraQtd]) : 0;
               const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+              const periodoEntradaAtual = (compraVal > 0 || compraQtd > 0) ? obterRotuloPeriodoEntrada(null) : '';
               const est = colEstoque !== -1 ? parseNumericValue(row[colEstoque]) : 0;
               const custo = colCusto !== -1 ? parseNumericValue(row[colCusto]) : 0;
               const custoVenda = colCustoVenda !== -1 ? parseNumericValue(row[colCustoVenda]) : 0;
@@ -3290,6 +3314,7 @@ function formatPrecoMedio(p) {
                   'Peso (kg)': peso,
                   ValorCompra: compraVal,
                   QtdCompra: compraQtd,
+                  PeriodoCompra: periodoEntradaAtual,
                   QtdDevolucao: devQtd,
                   PesoUnitarioSankhya: pesoUnitSankhya > 0 ? pesoUnitSankhya : null,
                   Estoque: est,
@@ -3310,6 +3335,7 @@ function formatPrecoMedio(p) {
                 itemMap[key]['Peso (kg)'] += peso;
                 itemMap[key].ValorCompra = (itemMap[key].ValorCompra || 0) + compraVal;
                 itemMap[key].QtdCompra = (itemMap[key].QtdCompra || 0) + compraQtd;
+                if (periodoEntradaAtual) itemMap[key].PeriodoCompra = periodoEntradaAtual;
                 itemMap[key].QtdDevolucao = (itemMap[key].QtdDevolucao || 0) + devQtd;
                 if (colEstoque !== -1) itemMap[key]._hasEstoqueCol = true;
                 if (colCusto !== -1) itemMap[key]._hasCustoCol = true;
@@ -3369,6 +3395,7 @@ function formatPrecoMedio(p) {
             if ((!item.ValorCompra || item.ValorCompra === 0) && (prev.ValorCompra || 0) > 0) {
               item.ValorCompra = prev.ValorCompra;
               item.QtdCompra = prev.QtdCompra || 0;
+              if (!item.PeriodoCompra && prev.PeriodoCompra) item.PeriodoCompra = prev.PeriodoCompra;
             }
             if ((!item.QtdDevolucao || item.QtdDevolucao === 0) && (prev.QtdDevolucao || 0) > 0) {
               item.QtdDevolucao = prev.QtdDevolucao;
@@ -3728,7 +3755,7 @@ function enviarParaSimuladorOfertas() {
       tbody.innerHTML = list.map(p => {
         const ultSaidaTexto = p.UltimaSaidaMes ? formatMesLabel(p.UltimaSaidaMes) : 'Sem registo';
         const ultSaidaBadge = ` <span class="ml-1.5 inline-block align-middle bg-amber-500/10 text-amber-300 border border-amber-500/25 px-1.5 py-0.5 rounded text-[10px] font-mono">Últ. saída: ${ultSaidaTexto}</span>`;
-        const compraBadge = (p.ValorCompra || 0) > 0 ? ` <span class="ml-1 inline-block align-middle bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.5 rounded text-[10px] font-mono">Comprou: ${formatBRL(p.ValorCompra)}</span>` : '';
+        const compraBadge = ((p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0) ? ` <span class="ml-1 inline-block align-middle bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.5 rounded text-[10px] font-mono">Última entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatBRL(p.ValorCompra)}</span>` : '';
         return `
         <tr class="hover:bg-brand-cardHover/60 transition">
           <td class="py-3 px-3 font-mono text-brand-muted">${p.Código || '-'}</td>
@@ -3786,7 +3813,7 @@ function enviarParaSimuladorOfertas() {
             <td class="py-3 px-3 text-brand-muted font-mono">${p.Código || '-'}</td>
             <td class="py-3 px-3 font-semibold text-white">
             <div>${p.Produto}</div>
-            ${(p.ValorCompra || 0) > 0 ? `<div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Compra: ${formatBRL(p.ValorCompra)}${(p.QtdCompra || 0) > 0 ? ` (${formatNum(p.QtdCompra, 2)})` : ''}</div>` : ''}
+            ${((p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0) ? `<div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Última entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatBRL(p.ValorCompra)}${(p.QtdCompra || 0) > 0 ? ` (${formatNum(p.QtdCompra, 2)})` : ''}</div>` : ''}
             ${(p.QtdDevolucao || 0) > 0 ? `<div class="mt-0.5 inline-block bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono ml-1">Dev: ${formatNum(p.QtdDevolucao, 2)}</div>` : ''}
           </td>
             <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
