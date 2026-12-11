@@ -1820,18 +1820,51 @@
       const worksheet = workbook.Sheets[workbook.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
-      let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, headerRowIdx = 0;
+      let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, colDevVal = -1, colDevQtd = -1, headerRowIdx = 0;
       for (let r = 0; r < Math.min(20, rawRows.length); r++) {
         const row = rawRows[r] || [];
+        let foundCod = -1, foundProd = -1, foundFat = -1, foundQtd = -1, foundDevVal = -1, foundDevQtd = -1;
         row.forEach((cell, c) => {
           const val = String(cell || '').toLowerCase().trim();
-          if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) colCod = c;
-          else if ((val === 'código' || val === 'codigo') && colCod === -1) colCod = c;
-          if (val.includes('descriç') || val.includes('descric') || val === 'produto') colProd = c;
-          if (val.includes('faturam') || val.includes('venda') || val.includes('total r$') || val === 'valor') colFat = c;
-          if (val === 'quantidade' || val.includes('qtd')) colQtd = c;
+          const isDev = val.includes('dev');
+          if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) {
+            foundCod = c;
+          } else if ((val === 'código' || val === 'codigo') && foundCod === -1) {
+            foundCod = c;
+          }
+          if (val.includes('descriç') || val.includes('descric') || val === 'produto') {
+            foundProd = c;
+          }
+          if (isDev) {
+            if ((val.includes('faturam') || val.includes('venda') || val.includes('vlr') || val.includes('valor') || val.includes('total')) && foundDevVal === -1) {
+              foundDevVal = c;
+            }
+            if ((val.includes('qtd') || val.includes('quantidade')) && foundDevQtd === -1) {
+              foundDevQtd = c;
+            }
+          } else {
+            if (val.includes('vlr. vendas') || val.includes('faturam') || val.includes('total r$')) {
+              foundFat = c;
+            } else if ((val.includes('venda') || val === 'valor') && foundFat === -1) {
+              foundFat = c;
+            }
+            if (val.includes('qtd. neg. vendas') || val === 'quantidade') {
+              foundQtd = c;
+            } else if (val.includes('qtd') && foundQtd === -1) {
+              foundQtd = c;
+            }
+          }
         });
-        if (colProd !== -1 && colFat !== -1) { headerRowIdx = r; break; }
+        if (foundProd !== -1 && (foundFat !== -1 || foundQtd !== -1)) {
+          headerRowIdx = r;
+          colCod = foundCod;
+          colProd = foundProd;
+          colFat = foundFat;
+          colQtd = foundQtd;
+          colDevVal = foundDevVal;
+          colDevQtd = foundDevQtd;
+          break;
+        }
       }
 
       const items = [];
@@ -1839,24 +1872,41 @@
         if (!row || row.length < 2) return;
         const nome = String(row[colProd] || '').trim();
         if (!nome || nome.toLowerCase().includes('total')) return;
-        const fat = parseNumericValue(row[colFat]);
-        const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
+        const fatBruto = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
+        const devVal = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
+        const qtdBruta = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
+        const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+        const fatLiquido = fatBruto - devVal;
+        const qtdLiquida = qtdBruta - devQtd;
         const cod = colCod !== -1 ? (parseInt(row[colCod]) || 0) : 0;
-        if (fat !== 0 || qtd !== 0) {
-          items.push({ codigo: cod, produto: nome, un: 'UN', qtd, faturamento: fat });
+        if (fatLiquido !== 0 || qtdLiquida !== 0 || fatBruto !== 0 || qtdBruta !== 0) {
+          items.push({
+            codigo: cod,
+            produto: nome,
+            un: 'UN',
+            qtd: qtdLiquida,
+            faturamento: fatLiquido,
+            qtdBruta,
+            faturamentoBruto: fatBruto,
+            devolucaoValor: devVal,
+            devolucaoQtd: devQtd
+          });
         }
       });
 
       items.sort((a, b) => b.faturamento - a.faturamento);
-      novoMesProdutosBuffer = items.slice(0, 80);
+      novoMesProdutosBuffer = items;
 
-      const totalPlanilha = items.reduce((acc, i) => acc + i.faturamento, 0);
-      if (!document.getElementById('novoMesFaturamento').value && totalPlanilha > 0) {
-        document.getElementById('novoMesFaturamento').value = totalPlanilha.toFixed(2).replace('.', ',');
+      const totalLiquidoPlanilha = items.reduce((acc, i) => acc + i.faturamento, 0);
+      const totalBrutoPlanilha = items.reduce((acc, i) => acc + i.faturamentoBruto, 0);
+      const totalDevPlanilha = items.reduce((acc, i) => acc + i.devolucaoValor, 0);
+
+      if (totalLiquidoPlanilha > 0) {
+        document.getElementById('novoMesFaturamento').value = totalLiquidoPlanilha.toFixed(2).replace('.', ',');
       }
 
       const prev = document.getElementById('novoMesProdPreview');
-      prev.innerText = `${novoMesProdutosBuffer.length} produtos extraídos (Total da planilha: ${formatBRL(totalPlanilha)}).`;
+      prev.innerText = `${items.length} produtos extraídos (Saída Líquida: ${formatBRL(totalLiquidoPlanilha)} | Bruto: ${formatBRL(totalBrutoPlanilha)} | Dev.: ${formatBRL(totalDevPlanilha)}).`;
       prev.classList.remove('hidden');
     }
 
