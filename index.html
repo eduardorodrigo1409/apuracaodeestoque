@@ -89,7 +89,7 @@
                 </span>
               </div>
               <p class="text-xs text-brand-muted" id="header-sub">
-                Operação Sankhya (<span id="header-dias-label" class="text-amber-400 font-semibold">13,5</span> dias úteis — <span id="header-filtro-label">base completa alinhada ao Sankhya</span>)
+                Operação Sankhya (<span id="header-dias-label" class="text-amber-400 font-semibold">13,5</span> dias úteis — <span id="header-filtro-label">base completa alinhada ao Sankhya (sem matéria-prima)</span>)
               </p>
             </div>
           </div>
@@ -101,7 +101,7 @@
 
         <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto justify-end">
           <!-- BOTÃO CARREGAR PLANILHAS OPERAÇÃO ATUAL -->
-          <label class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Carrega planilhas de Estoque Disponível (Galpão/Acessórios/Matéria-Prima) e Saídas do período atual">
+          <label class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Carrega planilhas de Estoque Disponível (Galpão/Acessórios) e Saídas do período atual">
             <i class="fa-solid fa-file-excel text-sm"></i> 
             <span>Estoque & Giro Atual</span>
             <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv, .xml" multiple class="hidden" onchange="handleFileUpload(event)">
@@ -244,7 +244,7 @@
                 Aguardando dados...
               </span>
             </div>
-            <p class="text-xs text-brand-muted mt-0.5">Base limpa focada em giro de mercadorias, demanda média mensal e cruzamento com o estoque disponível atual.</p>
+            <p class="text-xs text-brand-muted mt-0.5">Base limpa focada em giro de mercadorias (Galpão e Acessórios, sem matéria-prima), demanda média mensal e cruzamento com o estoque disponível atual.</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
@@ -549,32 +549,11 @@
                 <i class="fa-solid fa-clipboard-list text-emerald-400"></i> Planejamento de Compras — Giro Histórico × Estoque Disponível
               </h3>
               <p class="text-xs text-brand-muted" id="subtituloPlanejamentoCompras">
-                Exibindo <b>Material para Revenda</b> (Galpão e Acessórios). Colunas 8/10mm e Telas (fabricação própria) são excluídas automaticamente.
+                Exibindo exclusivamente itens de <b>GALPÃO e ACESSÓRIOS</b> (sem matéria-prima, colunas 8/10mm e telas).
               </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-              <!-- SELETOR: MATERIAL PARA REVENDA vs MATÉRIA-PRIMA -->
-              <div class="inline-flex rounded-lg bg-brand-bg p-1 border border-brand-border">
-                <button
-                  type="button"
-                  id="btnCategoriaRevenda"
-                  onclick="setCategoriaPlanejamento('REVENDA')"
-                  class="px-3 py-1 rounded-md text-xs font-bold bg-emerald-600 text-white shadow transition flex items-center gap-1.5"
-                >
-                  <i class="fa-solid fa-store"></i> Material para Revenda
-                </button>
-                <button
-                  type="button"
-                  id="btnCategoriaMateriaPrima"
-                  onclick="setCategoriaPlanejamento('MATERIA_PRIMA')"
-                  class="px-3 py-1 rounded-md text-xs font-semibold text-brand-muted hover:text-white transition flex items-center gap-1.5"
-                  title="Vergalhões (2108, 2110, 2111) e Fios Máquina (2014, 2015, 2016)"
-                >
-                  <i class="fa-solid fa-industry"></i> Matéria-Prima (6 SKUs)
-                </button>
-              </div>
-
               <!-- FILTRO POR STATUS DE COMPRA DINÂMICO -->
               <select id="histFiltroStatusCompra" onchange="renderHistoricoView()" class="bg-brand-bg border border-brand-border text-white text-xs font-semibold rounded-lg px-3 py-1.5 focus:outline-none focus:border-cyan-400 cursor-pointer">
                 <option value="ALL">Todos os Status</option>
@@ -661,7 +640,7 @@
               <span class="text-2xl font-extrabold text-white tracking-tight" id="kpi-faturamento">R$ 0,00</span>
               <span class="text-xs font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">Giro</span>
             </div>
-            <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-faturamento">saídas confirmadas (base completa Sankhya)</p>
+            <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-faturamento">saídas confirmadas (Galpão e Acessórios)</p>
           </div>
 
           <div class="glass-card rounded-2xl p-5 transition-all">
@@ -776,7 +755,7 @@
               <h3 class="font-bold text-rose-400 text-base flex items-center gap-2">
                 <i class="fa-solid fa-lock"></i> Itens com Saldo Disponível sem Saída (Bloquear Compra)
               </h3>
-              <p class="text-xs text-brand-muted">Considerando exclusivamente os locais <b>GALPÃO</b> e <b>ACESSÓRIOS</b> (coluna DISPONÍVEL).</p>
+              <p class="text-xs text-brand-muted">Considerando exclusivamente os locais <b>GALPÃO</b> e <b>ACESSÓRIOS</b> (sem matéria-prima).</p>
             </div>
             
             <div class="flex flex-wrap items-center gap-2.5">
@@ -1006,11 +985,11 @@
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div class="p-4 bg-brand-bg/60 rounded-xl border border-brand-border">
               <div class="text-indigo-400 font-bold mb-1">1. Ruptura Zero na Curva A</div>
-              <p class="text-brand-muted text-[11px]">Manter cobertura mínima de segurança nos grupos líderes e matérias-primas da fábrica considerando o lead time da usina.</p>
+              <p class="text-brand-muted text-[11px]">Manter cobertura mínima de segurança nos itens de Galpão e Acessórios líderes considerando o lead time do fornecedor.</p>
             </div>
             <div class="p-4 bg-brand-bg/60 rounded-xl border border-brand-border">
               <div class="text-emerald-400 font-bold mb-1">2. Compra Sazonal Antecipada</div>
-              <p class="text-brand-muted text-[11px]">Usar a curva histórica (Jan/25–Out/26) para antecipar lotes antes dos meses de pico de obra e evitar falta de bitolas.</p>
+              <p class="text-brand-muted text-[11px]">Usar a curva histórica (Jan/25–Out/26) para antecipar lotes antes dos meses de pico de obra e evitar falta de itens.</p>
             </div>
             <div class="p-4 bg-brand-bg/60 rounded-xl border border-brand-border">
               <div class="text-amber-400 font-bold mb-1">3. Trava de Reposição (Cauda)</div>
@@ -1109,20 +1088,26 @@
     }
 
     // =========================================================================
-    // REGRAS DE NEGÓCIO: FABRICAÇÃO PRÓPRIA vs REVENDA vs MATÉRIA-PRIMA
+    // REGRAS DE NEGÓCIO: IGNORAR MATÉRIA-PRIMA / FABRICAÇÃO PRÓPRIA (APENAS GALPÃO & ACESSÓRIOS)
     // =========================================================================
-    // Códigos exclusivos de Matéria-Prima (Vergalhões e Fios Máquina da Fábrica)
     const CODIGOS_MATERIA_PRIMA = new Set([2108, 2110, 2111, 2014, 2015, 2016]);
 
-    // Nomes padrão caso algum código de matéria-prima tenha saldo em estoque mas ainda não tenha registro no histórico de vendas
-    const CATALOGO_MATERIA_PRIMA_DEFAULT = {
-      2014: { produto: 'FIO MAQUINA 5.5MM', un: 'KG' },
-      2015: { produto: 'FIO MAQUINA 6.5MM', un: 'KG' },
-      2016: { produto: 'FIO MAQUINA 8.0MM', un: 'KG' },
-      2108: { produto: 'VERGALHAO ROLO CA-50 - 10,0mm', un: 'KG' },
-      2110: { produto: 'VERGALHAO ROLO CA-60 6.3 MM', un: 'KG' },
-      2111: { produto: 'VERGALHAO ROLO CA-50 - 8,0mm', un: 'KG' }
-    };
+    function isMateriaPrimaItem(codigo = 0, produto = '', grupo = '') {
+      const cod = parseInt(codigo) || 0;
+      if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
+
+      const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
+      const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
+      const combinado = `${pNorm} ${gNorm}`;
+
+      if (combinado.includes('MATERIA PRIMA')) return true;
+      if (combinado.includes('FIO MAQUINA')) return true;
+      if (combinado.includes('VERGALHAO') && (combinado.includes('ROLO') || combinado.includes('BOBINA') || gNorm.includes('VERGALHAO'))) {
+        return true;
+      }
+
+      return false;
+    }
 
     // Identifica Colunas 8mm / 10mm (qualquer tipo) e Telas (qualquer tipo) -> Fabricação Própria
     function isProdutoFabricacaoPropria(produto, grupo = '') {
@@ -1378,7 +1363,6 @@
       if (isGrupoPesoFixo1Kg(grupo, produto, cod)) return true;
       if (getPesoUnitarioCustom(cod) !== null) return true;
       if (PESOS_UNITARIOS_POR_CODIGO[cod] !== undefined) return true;
-      if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
       const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
       const unNorm = normalizeText(p.Unidade || p.un || '');
@@ -1451,39 +1435,6 @@
       return '-';
     }
 
-    function isSaidaEmKgComPesoUnitario(p) {
-      const cod = parseInt(p.Código || p.codigo) || 0;
-      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) return false;
-      if (isTuboIndustrial(p.Grupo, p.Produto)) return false;
-      if (!isItemQuilo(p)) return false;
-      const pu = getPesoUnitarioKg(p);
-      if (pu === null || pu <= 0) return false;
-      if (isGrupoPesoFixo1Kg(p.Grupo, p.Produto, cod)) return false;
-
-      const qtd = Number(p.Quantidade) || 0;
-      const pesoDireto = Number(p['Peso (kg)']) || 0;
-
-      // No Sankhya, para itens controlados em kg com peso unitário cadastrado (como barras/vergalhões),
-      // a saída vem em kg (quando há peso informado, ou quando a quantidade coincide com o peso em kg).
-      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.001) {
-        return true;
-      }
-      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) >= 0.001) {
-        // Caso a quantidade já venha em kg na planilha e o peso também venha em kg
-        if (Math.abs(qtd - pesoDireto) < Math.max(1, pesoDireto * 0.02)) {
-          return true;
-        }
-      }
-      // Quando o Sankhya exporta a saída em kg na coluna de quantidade/peso para item de barra/peso unitário:
-      if (qtd !== 0 && pesoDireto === 0) {
-        return true;
-      }
-      if (qtd !== 0 && pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.01) {
-        return true;
-      }
-      return false;
-    }
-
     function getQtdSaidaEfetivaUn(p) {
       const qtd = Number(p.Quantidade) || 0;
       if (qtd === 0) return 0;
@@ -1495,11 +1446,9 @@
         const pu = getPesoUnitarioKg(p);
         const pesoDireto = Number(p['Peso (kg)']) || 0;
         if (pu !== null && pu > 0) {
-          // Se veio em kg (ex: quantidade igual ao peso em kg ou saída em kg), converte kg -> un dividindo pelo peso da barra
           if (pesoDireto !== 0 && Math.abs(qtd - pesoDireto) < 0.01) {
             return qtd / pu;
           }
-          // Se a saída veio em kg sem coluna de peso, converte para unidades dividindo pelo peso unitário
           if (pesoDireto === 0) {
             return qtd / pu;
           }
@@ -1522,30 +1471,6 @@
         if (qtd !== 0) return qtd;
       }
       return 0;
-    }
-
-    function getEstoqueDisponivelKg(p) {
-      const est = Number(p.Estoque) || 0;
-      if (isTuboIndustrial(p.Grupo, p.Produto)) return est;
-      if (isItemQuilo(p)) {
-        const pu = getPesoUnitarioKg(p);
-        if (pu !== null && pu > 0) return est;
-      }
-      return null;
-    }
-
-    function getEstoqueDisponivelUn(p) {
-      const est = Number(p.Estoque) || 0;
-      if (isTuboIndustrial(p.Grupo, p.Produto)) {
-        const pu = getPesoUnitarioKg(p);
-        if (pu !== null && pu > 0) return est / pu;
-        return est;
-      }
-      if (isItemQuilo(p)) {
-        const pu = getPesoUnitarioKg(p);
-        if (pu !== null && pu > 0) return est / pu;
-      }
-      return est;
     }
 
     function getEstoqueEfetivoKg(p) {
@@ -1575,8 +1500,6 @@
       return Number(p.Quantidade) || 0;
     }
 
-
-
     // =========================================================================
     // ESTADO GLOBAL: HISTÓRICO DE DEMANDA, SAZONALIDADE & RÉGUAS DE COMPRA
     // =========================================================================
@@ -1588,7 +1511,7 @@
 
     let leadTimeDias = 15;
     let periodoEstoqueDias = 45;
-    let categoriaPlanejamentoAtiva = 'REVENDA'; // 'REVENDA' | 'MATERIA_PRIMA'
+    let categoriaPlanejamentoAtiva = 'REVENDA';
 
     let selectedSkuHistorico = null;
     let novoMesProdutosBuffer = [];
@@ -1610,30 +1533,6 @@
     function getMesCalendarioAtual() {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    }
-
-    // =========================================================================
-    // CONTROLE DO SELETOR: MATERIAL PARA REVENDA vs MATÉRIA-PRIMA
-    // =========================================================================
-    function setCategoriaPlanejamento(categoria) {
-      categoriaPlanejamentoAtiva = categoria;
-      selectedSkuHistorico = null;
-
-      const btnRevenda = document.getElementById('btnCategoriaRevenda');
-      const btnMP = document.getElementById('btnCategoriaMateriaPrima');
-      const subtitulo = document.getElementById('subtituloPlanejamentoCompras');
-
-      if (categoria === 'REVENDA') {
-        btnRevenda.className = 'px-3 py-1 rounded-md text-xs font-bold bg-emerald-600 text-white shadow transition flex items-center gap-1.5';
-        btnMP.className = 'px-3 py-1 rounded-md text-xs font-semibold text-brand-muted hover:text-white transition flex items-center gap-1.5';
-        subtitulo.innerHTML = 'Exibindo <b>Material para Revenda</b> (Galpão e Acessórios). Colunas 8/10mm e Telas (fabricação própria) são excluídas automaticamente.';
-      } else {
-        btnMP.className = 'px-3 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 shadow transition flex items-center gap-1.5';
-        btnRevenda.className = 'px-3 py-1 rounded-md text-xs font-semibold text-brand-muted hover:text-white transition flex items-center gap-1.5';
-        subtitulo.innerHTML = 'Exibindo exclusivamente <b>Matéria-Prima da Fábrica</b>: Vergalhões (<b>2108, 2110, 2111</b>) e Fios Máquina (<b>2014, 2015, 2016</b>).';
-      }
-
-      renderHistoricoView();
     }
 
     // =========================================================================
@@ -1765,7 +1664,6 @@
       }
 
       const excessoLimite = Math.max(90, periodoEstoqueDias + 30);
-      const custoPorCodigoMap = obterMapaCustosUnitarios();
       const labelPE = periodoEstoqueDias >= 90 ? `${periodoEstoqueDias}+ dias` : `${periodoEstoqueDias} dias`;
 
       document.getElementById('badgeLeadTimeVal').innerText = `${leadTimeDias} ${leadTimeDias === 1 ? 'dia' : 'dias'}`;
@@ -1872,13 +1770,15 @@
         if (!row || row.length < 2) return;
         const nome = String(row[colProd] || '').trim();
         if (!nome || nome.toLowerCase().includes('total')) return;
+        const cod = colCod !== -1 ? (parseInt(row[colCod]) || 0) : 0;
+        if (isMateriaPrimaItem(cod, nome, '')) return;
+
         const fatBruto = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
         const devVal = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
         const qtdBruta = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
         const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
         const fatLiquido = fatBruto - devVal;
         const qtdLiquida = qtdBruta - devQtd;
-        const cod = colCod !== -1 ? (parseInt(row[colCod]) || 0) : 0;
         if (fatLiquido !== 0 || qtdLiquida !== 0 || fatBruto !== 0 || qtdBruta !== 0) {
           items.push({
             codigo: cod,
@@ -1952,7 +1852,7 @@
     }
 
     // =========================================================================
-    // ESTADO GLOBAL: OPERAÇÃO ATUAL & ESTOQUE SANKHYA
+    // ESTADO GLOBAL: OPERAÇÃO ATUAL & ESTOQUE SANKHYA (GALPÃO & ACESSÓRIOS)
     // =========================================================================
     const URL_SIMULADOR_OFERTAS = '../Simulador-de-Ofertas/';
 
@@ -2080,7 +1980,7 @@
           historicoData = {
             updatedAt: data.updatedAt || null,
             resumo: data.resumo || [],
-            produtosMes: data.produtosMes || []
+            produtosMes: (data.produtosMes || []).filter(p => !isMateriaPrimaItem(p.codigo, p.produto, ''))
           };
           popularSeletorMesesHistorico();
           renderHistoricoView();
@@ -2099,7 +1999,7 @@
           }
           recalcularPeriodoDatas(false);
           if (Array.isArray(opData.products) && opData.products.length > 0) {
-            allUploadedProducts = opData.products;
+            allUploadedProducts = opData.products.filter(p => !isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo));
             aplicarFiltrosBase(false, false);
           }
         }
@@ -2135,7 +2035,12 @@
 
         const prodRows = workbook.Sheets['Produtos mês a mês'] ? XLSX.utils.sheet_to_json(workbook.Sheets['Produtos mês a mês']) : [];
         const produtosLimpos = prodRows
-          .filter(r => r['Mês'] && /^\d{4}-\d{2}$/.test(String(r['Mês']).trim()))
+          .filter(r => {
+            if (!r['Mês'] || !/^\d{4}-\d{2}$/.test(String(r['Mês']).trim())) return false;
+            const cod = parseInt(r['Código']) || 0;
+            const prod = String(r['Produto'] || '').trim();
+            return !isMateriaPrimaItem(cod, prod, '');
+          })
           .map(r => ({
             fonte: String(r['Fonte'] || '').trim(),
             mes: String(r['Mês']).trim(),
@@ -2162,7 +2067,7 @@
         switchTab('planejamento-compras');
         await salvarHistoricoNoFirebase(historicoData);
 
-        alert('Histórico de Consumo & Produtos importado e salvo no Firebase.');
+        alert('Histórico de Consumo & Produtos importado e salvo no Firebase (sem matéria-prima).');
       } catch (err) {
         alert('Erro ao ler histórico: ' + err.message);
       } finally {
@@ -2250,10 +2155,7 @@
     }
 
     // =========================================================================
-    // CONSOLIDAÇÃO DA LISTA DE PLANEJAMENTO DE COMPRAS (REVENDA vs MATÉRIA-PRIMA)
-    // =========================================================================
-    // =========================================================================
-    // PLANO 2: AGILIDADE NA OPERAÇÃO DE COMPRAS (ATALHOS, CUSTO/VALOR, SELEÇÃO)
+    // AGILIDADE NA OPERAÇÃO DE COMPRAS (ATALHOS, CUSTO/VALOR, SELEÇÃO)
     // =========================================================================
     let selectedCompraKeys = new Set();
     let ultimaListaPlanejamentoCompleta = [];
@@ -2305,7 +2207,7 @@
         } else if (st === 'EXCESSO') {
           btn.className = st === statusAtivo
             ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-600 text-white border border-cyan-500 transition flex items-center gap-1.5 shadow'
-            : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-card hover:bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-1.5';
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-card hover:bg-indigo-500/15 text-indigo-300 border border-brand-border transition flex items-center gap-1.5';
         }
       });
     }
@@ -2408,7 +2310,7 @@
 
       const rows = itensExportar.map((p, idx) => ({
         'Item': idx + 1,
-        'Categoria': categoriaPlanejamentoAtiva === 'REVENDA' ? 'Material para Revenda' : 'Matéria-Prima',
+        'Categoria': 'Galpão e Acessórios',
         'Código': p.codigo || '',
         'Produto': p.produto,
         'Unidade': p.un,
@@ -2424,18 +2326,16 @@
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Cotacao_Compras');
-      XLSX.writeFile(wb, `Cotacao_Compras_${categoriaPlanejamentoAtiva}_${itensExportar.length}_itens.xlsx`);
+      XLSX.writeFile(wb, `Cotacao_Compras_Galpao_Acessorios_${itensExportar.length}_itens.xlsx`);
       mostrarToastCompra(`Cotação exportada com ${itensExportar.length} ${itensExportar.length === 1 ? 'item' : 'itens'}.`);
     }
 
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
-      // Mapa de estoque atual (Galpão e Acessórios)
       const estoqueRevendaMap = {};
       (rawProducts || []).forEach(p => {
         if (p.Código > 0) estoqueRevendaMap[p.Código] = p.Estoque || 0;
       });
 
-      // Mapa completo de produtos carregados (incluindo Matéria-Prima da Fábrica)
       const allProductsByCode = {};
       (allUploadedProducts || []).forEach(p => {
         if (p.Código > 0) allProductsByCode[p.Código] = p;
@@ -2443,17 +2343,9 @@
 
       const custoPorCodigoMap = obterMapaCustosUnitarios();
 
-      // Meses realmente presentes no histórico para o recorte ativo
       const mesesPresentesHistorico = new Set(
         (historicoData.produtosMes || [])
-          .map(p => String(p.mes || '').trim())
-          .filter(m => mesesAtivosSet.has(m))
-      );
-
-      // Meses presentes especificamente para Matéria-Prima dentro do recorte ativo
-      const mesesPresentesMP = new Set(
-        (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && CODIGOS_MATERIA_PRIMA.has(parseInt(p.codigo) || 0))
+          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
           .map(p => String(p.mes || '').trim())
       );
 
@@ -2465,18 +2357,10 @@
         .forEach(p => {
           const cod = parseInt(p.codigo) || 0;
 
-          if (categoriaPlanejamentoAtiva === 'MATERIA_PRIMA') {
-            // Somente os 6 códigos específicos de Matéria-Prima (2108, 2110, 2111, 2014, 2015, 2016)
-            if (!CODIGOS_MATERIA_PRIMA.has(cod)) return;
-          } else {
-            // Modo REVENDA:
-            // 1. Exclui qualquer Coluna 8/10mm ou Tela (Fabricação Própria)
-            if (isProdutoFabricacaoPropria(p.produto, '')) return;
-            // 2. Exclui códigos exclusivos de Matéria-Prima
-            if (CODIGOS_MATERIA_PRIMA.has(cod)) return;
-            // 3. Se o código existe na base atual e não está em Galpão/Acessórios (ex: está só em Fábrica), ignora na Revenda
-            if (cod > 0 && allProductsByCode[cod] && estoqueRevendaMap[cod] === undefined) return;
-          }
+          // Ignora qualquer matéria-prima e itens de fabricação própria (Colunas 8/10mm e Telas)
+          if (isMateriaPrimaItem(cod, p.produto, '')) return;
+          if (isProdutoFabricacaoPropria(p.produto, '')) return;
+          if (cod > 0 && allProductsByCode[cod] && estoqueRevendaMap[cod] === undefined) return;
 
           const key = cod > 0 ? `C_${cod}` : p.produto;
           if (!prodMap[key]) {
@@ -2484,7 +2368,7 @@
               key,
               codigo: cod,
               produto: p.produto,
-              un: (String(p.un || '').trim().toUpperCase() === 'ONU' || CODIGOS_MATERIA_PRIMA.has(cod) || isTuboIndustrial('', p.produto))
+              un: (String(p.un || '').trim().toUpperCase() === 'ONU' || isTuboIndustrial('', p.produto))
                 ? 'kg'
                 : (String(p.un || '').trim().toLowerCase() || 'un'),
               qtdTotal: 0,
@@ -2497,70 +2381,30 @@
           prodMap[key].mesesComSaida += 1;
         });
 
-      // No modo MATÉRIA-PRIMA, garante que todos os 6 códigos apareçam mesmo que algum ainda não tenha saída registrada no histórico
-      if (categoriaPlanejamentoAtiva === 'MATERIA_PRIMA') {
-        CODIGOS_MATERIA_PRIMA.forEach(cod => {
-          const key = `C_${cod}`;
-          if (!prodMap[key]) {
-            const infoOp = allProductsByCode[cod];
-            const infoDef = CATALOGO_MATERIA_PRIMA_DEFAULT[cod];
-            prodMap[key] = {
-              key,
-              codigo: cod,
-              produto: infoOp ? infoOp.Produto : infoDef.produto,
-              un: 'KG',
-              qtdTotal: 0,
-              faturamento: 0,
-              mesesComSaida: 0
-            };
-          }
-        });
-      }
-
-      const divisorDinamicoMP = mesesPresentesMP.size > 0
-        ? mesesPresentesMP.size
-        : (mesesPresentesHistorico.size > 0 ? mesesPresentesHistorico.size : qtdMeses);
-
       const divisorDinamicoRevenda = mesesPresentesHistorico.size > 0
         ? mesesPresentesHistorico.size
         : qtdMeses;
 
       return Object.values(prodMap)
         .map(p => {
-          const divisorItem = categoriaPlanejamentoAtiva === 'MATERIA_PRIMA'
-            ? divisorDinamicoMP
-            : divisorDinamicoRevenda;
-          const mediaQtdMes = divisorItem > 0 ? (p.qtdTotal / divisorItem) : 0;
+          const mediaQtdMes = divisorDinamicoRevenda > 0 ? (p.qtdTotal / divisorDinamicoRevenda) : 0;
           const consumoDiario = mediaQtdMes / 30;
 
           let hasEstoqueAtual = false;
           let estoqueAtual = null;
-          let estoqueAtualKg = null;
-          let estoqueAtualUn = null;
 
           const prodAtualObj = (p.codigo > 0 && allProductsByCode[p.codigo]) ? allProductsByCode[p.codigo] : null;
           const puItem = prodAtualObj ? getPesoUnitarioKg(prodAtualObj) : (PESOS_UNITARIOS_POR_CODIGO[p.codigo] || null);
           const itemTemPesoUnit = puItem !== null && Number(puItem) > 0;
-          const isUnidadeItem = String(p.un || '').trim().toLowerCase() === 'un' && itemTemPesoUnit && !CODIGOS_MATERIA_PRIMA.has(p.codigo);
+          const isUnidadeItem = String(p.un || '').trim().toLowerCase() === 'un' && itemTemPesoUnit;
 
-          const rawEst = categoriaPlanejamentoAtiva === 'MATERIA_PRIMA'
-            ? (prodAtualObj ? (prodAtualObj.Estoque || 0) : null)
-            : ((p.codigo > 0 && estoqueRevendaMap[p.codigo] !== undefined) ? estoqueRevendaMap[p.codigo] : null);
+          const rawEst = (p.codigo > 0 && estoqueRevendaMap[p.codigo] !== undefined) ? estoqueRevendaMap[p.codigo] : null;
 
           if (rawEst !== null) {
             hasEstoqueAtual = true;
             if (isUnidadeItem) {
-              // Sankhya informa saldo disponível em KG; converte para unidades dividindo pelo peso unitário da barra/item
-              estoqueAtualKg = Number(rawEst);
-              estoqueAtualUn = Number(rawEst) / Number(puItem);
-              estoqueAtual = estoqueAtualUn;
-            } else if (String(p.un || '').trim().toLowerCase() === 'kg') {
-              estoqueAtualKg = Number(rawEst);
-              estoqueAtualUn = itemTemPesoUnit ? (Number(rawEst) / Number(puItem)) : null;
-              estoqueAtual = Number(rawEst);
+              estoqueAtual = Number(rawEst) / Number(puItem);
             } else {
-              estoqueAtualUn = Number(rawEst);
-              estoqueAtualKg = itemTemPesoUnit ? (Number(rawEst) * Number(puItem)) : null;
               estoqueAtual = Number(rawEst);
             }
           }
@@ -2626,7 +2470,7 @@
       const mesesAtivosSet = new Set(resumoFiltrado.map(r => r.mes));
       const mesesReaisProdutos = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()))
+          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
           .map(p => String(p.mes || '').trim())
       );
       const qtdMeses = resumoFiltrado.length > 0 ? resumoFiltrado.length : (mesesReaisProdutos.size || 1);
@@ -2666,10 +2510,9 @@
         ? `${alertasCompraCount} SKUs`
         : 'Suba Estoque Atual';
       document.getElementById('hist-kpi-alertas-sub').innerText = temEstoqueCarregado
-        ? `Com cobertura ≤ ${periodoEstoqueDias} dias (${categoriaPlanejamentoAtiva === 'REVENDA' ? 'Revenda' : 'Matéria-Prima'})`
+        ? `Com cobertura ≤ ${periodoEstoqueDias} dias (Galpão e Acessórios)`
         : 'Carregue "Estoque & Giro Atual" para cruzar';
 
-      // Gráfico Geral na Aba 1 (Demanda & Sazonalidade)
       if (histEvolucaoChartInstance) histEvolucaoChartInstance.destroy();
       const ctxEvol = document.getElementById('histEvolucaoChart');
       if (ctxEvol && resumoFiltrado.length > 0) {
@@ -2698,7 +2541,6 @@
         });
       }
 
-      // Gráfico de Inspeção do SKU na Aba Planejamento de Compras
       if (skuEvolucaoChartInstance) skuEvolucaoChartInstance.destroy();
       const skuPanel = document.getElementById('skuSazonalidadePanel');
       const ctxSku = document.getElementById('skuEvolucaoChart');
@@ -2711,7 +2553,7 @@
 
         const porMesMap = {};
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(p.mes) && (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico))
+          .filter(p => mesesAtivosSet.has(p.mes) && !isMateriaPrimaItem(p.codigo, p.produto, '') && (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico))
           .forEach(p => { porMesMap[p.mes] = (porMesMap[p.mes] || 0) + p.qtd; });
 
         skuEvolucaoChartInstance = new Chart(ctxSku, {
@@ -2735,7 +2577,6 @@
         skuPanel.classList.add('hidden');
       }
 
-      // Atualiza contadores dos atalhos rápidos de urgência
       ultimaListaPlanejamentoCompleta = prodList;
       const cntAllEl = document.getElementById('cnt-status-ALL');
       const cntUrgEl = document.getElementById('cnt-status-URGENTE');
@@ -2746,7 +2587,6 @@
       if (cntPpEl) cntPpEl.textContent = prodList.filter(p => p.statusCode === 'PONTO_PEDIDO').length;
       if (cntExcEl) cntExcEl.textContent = prodList.filter(p => p.statusCode === 'EXCESSO').length;
 
-      // Filtra e renderiza Tabela de Planejamento de Compras
       const buscaTermo = (document.getElementById('histBuscaProduto').value || '').toLowerCase().trim();
       const statusFiltro = document.getElementById('histFiltroStatusCompra').value;
       atualizarEstiloBotoesStatusRapido(statusFiltro);
@@ -2847,18 +2687,8 @@
       XLSX.utils.book_append_sheet(wb, wsResumo, 'Giro_Mensal');
 
       const prodList = buildPlanejamentoLista(mesesSet, qtdMeses);
-      const nomeAba = categoriaPlanejamentoAtiva === 'REVENDA' ? 'Compras_Revenda' : 'Compras_Materia_Prima';
-
-      const custoPorCodigoMap = {};
-      (allUploadedProducts || []).forEach(item => {
-        const codItem = parseInt(item.Código) || 0;
-        if (codItem > 0) {
-          const custoUnit = (item.CustoPosicao && item.CustoPosicao > 0)
-            ? item.CustoPosicao
-            : ((item.Estoque || 0) > 0 && (item.ValorEstoque || 0) > 0 ? item.ValorEstoque / item.Estoque : (item.CustoVenda || item.CMVUnit || 0));
-          if (custoUnit > 0) custoPorCodigoMap[codItem] = custoUnit;
-        }
-      });
+      const nomeAba = 'Compras_Galpao_Acessorios';
+      const custoPorCodigoMap = obterMapaCustosUnitarios();
 
       const statusLabelMap = {
         'URGENTE': 'COMPRAR URGENTE',
@@ -2873,7 +2703,7 @@
           const custoUnit = custoPorCodigoMap[p.codigo] || 0;
           return {
             'Posição': i + 1,
-            'Categoria': categoriaPlanejamentoAtiva === 'REVENDA' ? 'Material para Revenda' : 'Matéria-Prima',
+            'Categoria': 'Galpão e Acessórios',
             'Código': p.codigo || '',
             'Produto': p.produto,
             'Unidade': p.un,
@@ -2939,7 +2769,7 @@
       return Number(est.toFixed(2));
     }
 
-function formatPrecoMedio(p) {
+    function formatPrecoMedio(p) {
       const custo = p.CustoPosicao || p.CustoVenda || 0;
       return custo > 0 ? formatBRL(custo) : '-';
     }
@@ -3146,13 +2976,12 @@ function formatPrecoMedio(p) {
       const incluirSucataBobina = document.getElementById('toggleSucataBobina').checked;
 
       document.getElementById('header-filtro-label').innerText = incluirSucataBobina
-        ? 'base completa alinhada ao Sankhya'
-        : 'sem sucata e Bobina CA 60';
+        ? 'Galpão e Acessórios (sem matéria-prima)'
+        : 'Galpão e Acessórios (sem matéria-prima, sucata e Bobina CA 60)';
 
       let parsedList = allUploadedProducts
         .filter(p => {
-          // Nas abas de Revenda/Giro Atual, exclui itens que são exclusivamente de outros locais (Matéria-Prima da Fábrica)
-          if (p.SomenteMateriaPrima) return false;
+          if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
           if (!incluirSucataBobina && isSucataOuBobinaCA60(p.Grupo, p.Produto)) return false;
           const temEstoque = (p.Estoque || 0) !== 0;
           const temVendaOuDevolucao = (p.Faturamento || 0) !== 0 || (p.Quantidade || 0) !== 0 || (p['Peso (kg)'] || 0) !== 0;
@@ -3223,7 +3052,7 @@ function formatPrecoMedio(p) {
       }
 
       if (showAlert) {
-        alert(`Estoque e giro atualizados no Firebase! (${parsedList.length} SKUs ativos)`);
+        alert(`Estoque e giro atualizados no Firebase (Galpão e Acessórios, sem matéria-prima)! (${parsedList.length} SKUs ativos)`);
       }
     }
 
@@ -3248,7 +3077,7 @@ function formatPrecoMedio(p) {
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1;
             let colPeso = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
-            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraVal = -1, colCompraQtd = -1, colDevQtd = -1;
+            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1;
             let headerRowIdx = -1;
 
             for (let r = 0; r < Math.min(40, rawRows.length); r++) {
@@ -3267,9 +3096,9 @@ function formatPrecoMedio(p) {
                 if (val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
                   // Ignorado: considera-se apenas a quantidade de entrada (QtdCompra)
                 } else if (val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
-                  if (typeof colCompraQtd === 'undefined' || colCompraQtd === -1) colCompraQtd = c;
+                  if (colCompraQtd === -1) colCompraQtd = c;
                 } else if (val.includes('qtd. neg. dev') || val.includes('qtd dev') || val.includes('dev. vendas') || val.includes('devoluc')) {
-                  if (typeof colDevQtd === 'undefined' || colDevQtd === -1) colDevQtd = c;
+                  if (colDevQtd === -1) colDevQtd = c;
                 } else if (val.includes('vlr. vendas') || val.includes('vlr vendas') || val.includes('valor vendas') || val.includes('faturam') || val.includes('venda') || val.includes('receit') || val.includes('total r$') || val.includes('vlr') || val === 'valor') {
                   colFat = c;
                 }
@@ -3289,7 +3118,7 @@ function formatPrecoMedio(p) {
                 if (val.includes('valor') && val.includes('estoque')) colValorEstoque = c;
               });
 
-              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraVal !== -1 || colCompraQtd !== -1)) {
+              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1)) {
                 headerRowIdx = r;
                 break;
               }
@@ -3318,18 +3147,14 @@ function formatPrecoMedio(p) {
 
               const cod = colCod !== -1 ? (parseInt(String(row[colCod]).replace(/\D/g, '')) || 0) : 0;
               const grupo = colGrupo !== -1 ? String(row[colGrupo] || 'GERAL').trim().toUpperCase() : 'GERAL';
-              const isMateriaPrima = CODIGOS_MATERIA_PRIMA.has(cod);
-              let somenteMateriaPrima = false;
+
+              // Ignora qualquer item de matéria-prima
+              if (isMateriaPrimaItem(cod, nome, grupo)) return;
 
               if (colLocal !== -1) {
                 const localNorm = normalizeText(row[colLocal]);
                 if (localNorm) {
-                  if (isMateriaPrima) {
-                    // Para Matéria-Prima (2108, 2110, 2111, 2014, 2015, 2016), aceita qualquer local (Fábrica, Matéria-Prima, Galpão, etc.)
-                    if (localNorm !== 'GALPAO' && localNorm !== 'ACESSORIOS') {
-                      somenteMateriaPrima = true;
-                    }
-                  } else if (CODIGOS_SOMENTE_ACESSORIOS.has(cod)) {
+                  if (CODIGOS_SOMENTE_ACESSORIOS.has(cod)) {
                     if (localNorm !== 'ACESSORIOS') return;
                   } else {
                     if (localNorm !== 'GALPAO' && localNorm !== 'ACESSORIOS') return;
@@ -3374,7 +3199,7 @@ function formatPrecoMedio(p) {
                   CustoVenda: custoVenda || cmvUnit,
                   CMVUnit: cmvUnit || custoVenda,
                   ValorEstoque: valEst,
-                  SomenteMateriaPrima: somenteMateriaPrima
+                  SomenteMateriaPrima: false
                 };
               } else {
                 const estAnterior = itemMap[key].Estoque || 0;
@@ -3390,10 +3215,6 @@ function formatPrecoMedio(p) {
                 if (colEstoque !== -1) itemMap[key]._hasEstoqueCol = true;
                 if (colCusto !== -1) itemMap[key]._hasCustoCol = true;
                 if (pesoUnitSankhya > 0) itemMap[key].PesoUnitarioSankhya = pesoUnitSankhya;
-
-                if (!somenteMateriaPrima) {
-                  itemMap[key].SomenteMateriaPrima = false;
-                }
 
                 if (grupo && grupo !== 'GERAL' && itemMap[key].Grupo === 'GERAL') itemMap[key].Grupo = grupo;
                 if (custoVenda > 0) itemMap[key].CustoVenda = custoVenda;
@@ -3415,11 +3236,10 @@ function formatPrecoMedio(p) {
 
         const listaFinal = Object.values(itemMap);
         if (listaFinal.length === 0 || totalLinhasLidas === 0) {
-          alert('Nenhuma linha válida de produto foi identificada nas planilhas selecionadas. Verifique se o arquivo possui colunas como Produto/Descrição e Disponível/Quantidade/Valor.');
+          alert('Nenhuma linha válida de Galpão/Acessórios foi identificada nas planilhas selecionadas.');
           return;
         }
 
-        // Preserva Estoque, Custo e ValorEstoque existentes quando a planilha enviada é apenas de giro (sem coluna de estoque)
         const prevByCode = {};
         const prevByName = {};
         (allUploadedProducts || []).forEach(prev => {
@@ -3442,9 +3262,8 @@ function formatPrecoMedio(p) {
               item.Quantidade = prev.Quantidade || 0;
               item['Peso (kg)'] = prev['Peso (kg)'] || 0;
             }
-            if ((!item.ValorCompra || item.ValorCompra === 0) && (prev.ValorCompra || 0) > 0) {
-              item.ValorCompra = prev.ValorCompra;
-              item.QtdCompra = prev.QtdCompra || 0;
+            if ((!item.QtdCompra || item.QtdCompra === 0) && (prev.QtdCompra || 0) > 0) {
+              item.QtdCompra = prev.QtdCompra;
               if (!item.PeriodoCompra && prev.PeriodoCompra) item.PeriodoCompra = prev.PeriodoCompra;
             }
             if ((!item.QtdDevolucao || item.QtdDevolucao === 0) && (prev.QtdDevolucao || 0) > 0) {
@@ -3468,7 +3287,7 @@ function formatPrecoMedio(p) {
 
     function salvarBaseParaSimulador(lista) {
       const itensComEstoque = lista
-        .filter(item => (item.Estoque || 0) > 0)
+        .filter(item => (item.Estoque || 0) > 0 && !isMateriaPrimaItem(item.Código, item.Produto, item.Grupo))
         .map(item => {
           const qtd = item.Estoque || 0;
           const custoUnit = (item.CustoPosicao && item.CustoPosicao > 0)
@@ -3492,32 +3311,34 @@ function formatPrecoMedio(p) {
     }
 
     function isItemExcessoOuSemGiro(item) {
-  const temEstoque = (item.Estoque || 0) > 0;
-  if (!temEstoque) return false;
+      const temEstoque = (item.Estoque || 0) > 0;
+      if (!temEstoque) return false;
+      if (isMateriaPrimaItem(item.Código, item.Produto, item.Grupo)) return false;
 
-  const semSaida = (item.Faturamento || 0) <= 0;
-  const coberturaElevada = (item.DiasCobertura || 0) > 90 || item.DiasCobertura === 999;
+      const semSaida = (item.Faturamento || 0) <= 0;
+      const coberturaElevada = (item.DiasCobertura || 0) > 90 || item.DiasCobertura === 999;
 
-  return semSaida || coberturaElevada;
-}
+      return semSaida || coberturaElevada;
+    }
 
-function enviarParaSimuladorOfertas() {
-  const base = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
-  if (!base || base.length === 0) {
-    alert("Carregue as planilhas antes de enviar para o Simulador de Ofertas.");
-    return;
-  }
+    function enviarParaSimuladorOfertas() {
+      const base = currentDisplayedProducts.length > 0 ? currentDisplayedProducts : activeFilteredProducts;
+      if (!base || base.length === 0) {
+        alert("Carregue as planilhas antes de enviar para o Simulador de Ofertas.");
+        return;
+      }
 
-  const itensExcesso = base.filter(isItemExcessoOuSemGiro);
-  if (itensExcesso.length === 0) {
-    alert("Nenhum item em excesso ou sem giro encontrado no filtro atual.");
-    return;
-  }
+      const itensExcesso = base.filter(isItemExcessoOuSemGiro);
+      if (itensExcesso.length === 0) {
+        alert("Nenhum item em excesso ou sem giro encontrado no filtro atual.");
+        return;
+      }
 
-  salvarBaseParaSimulador(itensExcesso);
-  window.open(URL_SIMULADOR_OFERTAS, '_blank');
-}
-     function generateGroupsFromProducts(products, totalGlobal) {
+      salvarBaseParaSimulador(itensExcesso);
+      window.open(URL_SIMULADOR_OFERTAS, '_blank');
+    }
+
+    function generateGroupsFromProducts(products, totalGlobal) {
       const groupsMap = {};
       products.forEach(p => {
         const gName = p.Grupo || 'OUTROS';
@@ -3587,7 +3408,7 @@ function enviarParaSimuladorOfertas() {
 
       document.getElementById('kpi-faturamento').innerText = formatBRL(totalFat);
       document.getElementById('kpi-sub-faturamento').innerText = incluirSucataBobina
-        ? `${rawGroups.length} grupos ativos (base completa Sankhya)`
+        ? `${rawGroups.length} grupos ativos (Galpão e Acessórios)`
         : `${rawGroups.length} grupos ativos (sem sucata e Bobina CA 60)`;
       document.getElementById('kpi-peso').innerText = formatKG(totalWeight);
       document.getElementById('kpi-margem-kg').innerText = formatBRL(precoMedioKgGlobal) + '/kg';
@@ -3642,7 +3463,7 @@ function enviarParaSimuladorOfertas() {
       recalcularEstoqueParadoPorPeriodo();
     }
 
-    function getMesesJanelaDias(dias) {
+    function getMesesRecentesPorDias(dias) {
       const nDias = parseInt(dias, 10) || 0;
       if (nDias <= 0) return null;
       const mesesCount = Math.max(1, Math.ceil(nDias / 30));
@@ -3672,38 +3493,14 @@ function enviarParaSimuladorOfertas() {
       return Number.isFinite(num) && num > 0 ? String(num) : normalizeText(digits);
     }
 
-    function getMesesRecentesPorDias(dias) {
-      const nDias = parseInt(dias, 10) || 0;
-      if (nDias <= 0) return null;
-      const mesesCount = Math.max(1, Math.ceil(nDias / 30));
-      const dataFimEl = document.getElementById('dataFinalInput');
-      const refStr = (dataFimEl && dataFimEl.value) ? dataFimEl.value : new Date().toISOString().slice(0, 10);
-      const [yStr, mStr] = refStr.split('-');
-      let year = parseInt(yStr, 10) || new Date().getFullYear();
-      let month = parseInt(mStr, 10) || (new Date().getMonth() + 1);
-
-      const mesesSet = new Set();
-      for (let i = 0; i < mesesCount; i++) {
-        const ym = `${year}-${String(month).padStart(2, '0')}`;
-        mesesSet.add(ym);
-        month -= 1;
-        if (month < 1) {
-          month = 12;
-          year -= 1;
-        }
-      }
-      return mesesSet;
-    }
-
     function calcularListaEstoqueParado(baseProducts) {
       const fonteList = Array.isArray(baseProducts) && baseProducts.length > 0 ? baseProducts : rawProducts;
       if (!fonteList || fonteList.length === 0) return [];
 
-      // Mapa do último mês com saída registrada no histórico consolidado (Firebase) por código e por produto
-      // e conjunto de chaves (código / produto) que tiveram venda/saída real por mês em produtosMes
       const ultimoMesSaidaPorChave = new Map();
-      const saidasPorMesEChave = new Map(); // chave: `${mes}|${chave}` -> boolean
+      const saidasPorMesEChave = new Map();
       (historicoData.produtosMes || []).forEach(pm => {
+        if (isMateriaPrimaItem(pm.codigo, pm.produto, '')) return;
         const mes = String(pm.mes || '').trim();
         if (!/^\d{4}-\d{2}$/.test(mes)) return;
         const temSaida = (Number(pm.faturamento) || 0) > 0 || (Number(pm.qtd) || 0) > 0;
@@ -3729,7 +3526,6 @@ function enviarParaSimuladorOfertas() {
       const mesPlanilhaRef = ((dataFimEl && dataFimEl.value) || (dataIniEl && dataIniEl.value) || new Date().toISOString().slice(0, 10)).slice(0, 7);
 
       const mesesJanela = !deadstockModoAtualPlanilha ? getMesesRecentesPorDias(deadstockDiasSemVenda) : null;
-      // Para o nível de 90 dias (ou superior), garante a verificação direta do giro de set a nov (2026-09, 2026-10, 2026-11)
       const mesesSetNov = new Set(['2026-09', '2026-10', '2026-11']);
       const mesesVerificacaoGiro = !deadstockModoAtualPlanilha
         ? new Set([
@@ -3751,7 +3547,7 @@ function enviarParaSimuladorOfertas() {
       const lista = fonteList
         .filter(p => {
           if ((p.Estoque || 0) <= 0) return false;
-          if (p.SomenteMateriaPrima) return false;
+          if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
 
           const codNorm = normalizarCodigoChave(p.Código);
           const kCod = codNorm ? `COD_${codNorm}` : '';
@@ -3771,8 +3567,6 @@ function enviarParaSimuladorOfertas() {
             return !ultimoMesSaida;
           }
 
-          // Modo régua de dias (ex: 30, 60, 90 dias): se teve saída na planilha atual,
-          // no giro de set-nov / janela de dias em produtosMes, ou última saída dentro da janela, NÃO é estoque parado
           if (temSaidaNaPlanilhaAtual) return false;
           if (teveGiroNoPeriodo(kCod, kProd, mesesVerificacaoGiro)) {
             return false;
@@ -3826,7 +3620,7 @@ function enviarParaSimuladorOfertas() {
     function renderDeadstockTableCustom(list) {
       const tbody = document.getElementById('tableDeadstock');
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-brand-muted">Nenhum item encontrado nesta faixa de valor.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-brand-muted">Nenhum item de Galpão/Acessórios encontrado nesta faixa de valor.</td></tr>';
         return;
       }
       tbody.innerHTML = list.map(p => {
@@ -4258,91 +4052,100 @@ function enviarParaSimuladorOfertas() {
       const margemEl = document.getElementById('insight-margem');
       if (margemEl && (totalComprasPeriodo > 0 || totalFatPeriodo > 0)) {
         margemEl.innerHTML =
-          `No recorte atual, as <b>entradas de compras somam ${formatBRL(totalComprasPeriodo)}</b> frente a <b>${formatBRL(totalFatPeriodo)} em saídas</b>. Conferir se os itens comprados possuem cobertura compatível com o giro.`;
+          `No recorte atual (Galpão e Acessórios), as <b>entradas de compras somam ${formatBRL(totalComprasPeriodo)}</b> frente a <b>${formatBRL(totalFatPeriodo)} em saídas</b>.`;
       }
 
       if (deadstockList.length > 0) {
         const totalDeadVal = deadstockList.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0);
-        const compradosSemSaida = deadstockList.filter(p => (p.ValorCompra || 0) > 0).length;
+        const compradosSemSaida = deadstockList.filter(p => (p.QtdCompra || 0) > 0 || (p.ValorCompra || 0) > 0);
+        const notaCompras = compradosSemSaida.length > 0
+          ? ` Destes, <b>${compradosSemSaida.length} SKUs</b> receberam entrada no período sem saída registrada.`
+          : '';
         document.getElementById('insight-cauda').innerHTML = 
-          `Existem <b>${deadstockList.length} SKUs em Saldo Disponível Parado</b> (Galpão + Acessórios) sem saída recente, imobilizando <b>${formatBRL(totalDeadVal)}</b> em estoque${compradosSemSaida > 0 ? ` (incluindo <b>${compradosSemSaida}</b> com entrada de compra no período)` : ''}.`;
+          `Existem <b>${deadstockList.length} itens de Galpão/Acessórios sem saída</b> somando <b>${formatBRL(totalDeadVal)}</b> parados. Bloqueie novas compras desses SKUs até reduzir o saldo.${notaCompras}`;
       }
     }
 
-    function filterByCategory(category) {
-      activeFilteredProducts = category !== 'ALL' ? rawProducts.filter(p => p.Grupo === category) : [...rawProducts];
+    function applySearchAndCategoryFilters() {
+      const term = (document.getElementById('searchInput').value || '').toLowerCase();
+      const cat = document.getElementById('categoryFilter').value;
+
+      activeFilteredProducts = rawProducts.filter(p => {
+        const matchesSearch = !term ||
+          p.Produto.toLowerCase().includes(term) ||
+          String(p.Código).toLowerCase().includes(term) ||
+          (p.Grupo || '').toLowerCase().includes(term);
+        const matchesCat = cat === 'ALL' || p.Grupo === cat;
+        return matchesSearch && matchesCat;
+      });
+
       renderProductsTable(activeFilteredProducts);
     }
 
-    function handleSearch(query) {
-      const term = query.toLowerCase();
-      const filtered = activeFilteredProducts.filter(p => 
-        p.Produto.toLowerCase().includes(term) || p.Grupo.toLowerCase().includes(term) || String(p.Código).includes(term)
-      );
-      renderProductsTable(filtered);
+    function handleSearch() { applySearchAndCategoryFilters(); }
+    function filterByCategory() { applySearchAndCategoryFilters(); }
+
+    function exportToExcel() {
+      if (!currentDisplayedProducts || currentDisplayedProducts.length === 0) return;
+      const rows = currentDisplayedProducts.map((p, idx) => ({
+        'Posição': p['Posição'] || idx + 1, 'Código': p.Código || '', 'Produto': p.Produto, 'Grupo': p.Grupo,
+        'Saídas (R$)': Number((p.Faturamento || 0).toFixed(2)),
+        'Qtd Saída (Un)': Number(getQtdSaidaEfetivaUn(p).toFixed(0)),
+        'Peso Saída (kg)': Number(getPesoSaidaEfetivoKg(p).toFixed(3)),
+        'Peso Unit. (kg)': getPesoUnitarioKg(p) !== null ? Number(getPesoUnitarioKg(p).toFixed(3)) : '',
+        'Custo Unit. (R$)': p.CustoPosicao || p.CustoVenda || 0,
+        'Qtd Disponível': formatQtdDisponivelExport(p),
+        'Cobertura (Dias)': p.DiasCobertura === 999 ? 'Sem Giro' : p.DiasCobertura,
+        'Curva': p.CurvaABC || 'Curva C'
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Cobertura_Compras');
+      XLSX.writeFile(wb, 'Cobertura_Estoque_Compras_Superaco.xlsx');
+    }
+
+    function exportDeadstockExcel() {
+      if (!displayedDeadstockList || displayedDeadstockList.length === 0) return;
+      const rows = displayedDeadstockList.map(p => ({
+        'Código': p.Código || '', 'Produto': p.Produto, 'Grupo': p.Grupo,
+        'Qtd Disponível': formatQtdDisponivelExport(p),
+        'Custo Unit. (R$)': Number((p.CustoPosicao || 0).toFixed(2)),
+        'Capital Parado (R$)': Number((p.ValorEstoque || 0).toFixed(2)),
+        'Diretriz': 'Não Recomprar / Queimar Saldo'
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Estoque_Parado');
+      XLSX.writeFile(wb, 'Estoque_Parado_Bloquear_Compras.xlsx');
     }
 
     function generatePDFReport() {
       const element = document.getElementById('pdf-report-area');
       const opt = {
-        margin: 0.3, filename: 'Relatorio_Compras_Estoque_Superaco.pdf',
+        margin: [10, 10, 10, 10],
+        filename: 'Relatorio_Compras_Estoque_Superaco.pdf',
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0B0F17' },
-        jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
       };
       html2pdf().set(opt).from(element).save();
     }
 
-    function exportToExcel() {
-      if (!activeFilteredProducts || activeFilteredProducts.length === 0) return;
-      const rows = activeFilteredProducts.map((item, idx) => {
-        const pu = getPesoUnitarioKg(item);
-        const pSaidaKg = getPesoSaidaEfetivoKg(item);
-        const estKg = getEstoqueEfetivoKg(item);
-        return {
-          'Posição': item['Posição'] || idx + 1, 'Código': item.Código || '', 'Produto': item.Produto, 'Grupo': item.Grupo,
-          'Saídas (R$)': Number((item.Faturamento || 0).toFixed(2)),
-          'Qtd Saída (Un)': Math.round(getQtdSaidaEfetivaUn(item)),
-          'Peso Saída (kg)': Number(pSaidaKg.toFixed(3)),
-          'Peso Unitário (kg)': pu !== null ? Number(pu.toFixed(4)) : '',
-          'Custo Unitário': formatPrecoMedioTexto(item),
-          'Qtd Disponível': formatQtdDisponivelExport(item),
-          'Estoque Disponível (kg)': estKg !== null ? Number(estKg.toFixed(3)) : '',
-          'Cobertura (Dias)': item.DiasCobertura,
-          'Prioridade': item.CurvaABC || 'Curva C'
-        };
-      });
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Reposicao_Estoque');
-      XLSX.writeFile(wb, 'Mapa_Reposicao_Estoque_Superaco.xlsx');
-    }
-
-    function exportDeadstockExcel() {
-      const listToExport = displayedDeadstockList.length > 0 ? displayedDeadstockList : deadstockList;
-      if (!listToExport || listToExport.length === 0) return;
-      const rows = listToExport.map(p => ({
-        'Código': p.Código || '', 'Descrição do Produto': p.Produto, 'Grupo': p.Grupo,
-        'Qtd Disponível': formatQtdDisponivelExport(p),
-        'Custo (R$)': Number((p.CustoPosicao || 0).toFixed(4)),
-        'Capital Parado (R$)': Number((p.ValorEstoque || 0).toFixed(2))
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Estoque_Parado');
-      XLSX.writeFile(wb, 'Relatorio_Estoque_Parado_Compras.xlsx');
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
+    // =========================================================================
+    // INICIALIZAÇÃO AUTOMÁTICA (CARREGA TUDO DO FIREBASE AO ABRIR)
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
       recalcularPeriodoDatas(false);
-      carregarDadosDoFirebase();
+      switchTab('planejamento-compras');
+      atualizarParametrosCompra();
+      await carregarDadosDoFirebase();
     });
   </script>
-  <!-- TOAST DISCRETO PARA FEEDBACK DE COMPRAS -->
-  <div id="compraToast" class="fixed bottom-5 right-5 z-50 hidden transition-all duration-200 glass-panel border border-cyan-500/40 text-white text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2">
-    <i class="fa-solid fa-circle-check text-emerald-400"></i>
-    <span id="compraToastMsg"></span>
-  </div>
 
+  <!-- TOAST DE CONFIRMAÇÃO DE AÇÃO EM COMPRAS -->
+  <div id="compraToast" class="hidden fixed bottom-5 right-5 z-50 bg-brand-card border border-cyan-500/40 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 transition-all">
+    <i class="fa-solid fa-circle-check text-cyan-400"></i>
+    <span id="compraToastMsg">Ação concluída</span>
+  </div>
 </body>
 </html>
