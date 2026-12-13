@@ -1284,6 +1284,7 @@
         ValorCompra: Number(item.ValorCompra ?? item.valorCompra ?? 0) || 0,
         qtdCompra: Number(item.qtdCompra ?? item.QtdCompra ?? 0) || 0,
         QtdCompra: Number(item.QtdCompra ?? item.qtdCompra ?? 0) || 0,
+        PeriodoCompra: item.PeriodoCompra || item.periodoCompra || '',
         qtdDevolucao: Number(item.qtdDevolucao ?? item.QtdDevolucao ?? 0) || 0,
         QtdDevolucao: Number(item.QtdDevolucao ?? item.qtdDevolucao ?? 0) || 0
       };
@@ -1952,6 +1953,7 @@
           const nome = String(row[colProd] || '').trim();
           if (!nome || nome.toLowerCase().includes('total')) return;
           const cod = colCod !== -1 ? (parseInt(row[colCod], 10) || 0) : 0;
+          if (isUsoConsumoIgnorado(cod, nome, '')) return;
           if (isMateriaPrimaItem(cod, nome, '')) return;
 
           const fatBruto = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
@@ -2047,7 +2049,7 @@
         const cleanPayload = {
           updatedAt: payload.updatedAt || new Date().toISOString(),
           resumo: payload.resumo || [],
-          produtosMes: payload.produtosMes || []
+          produtosMes: (payload.produtosMes || []).filter(p => !isUsoConsumoIgnorado(p.codigo, p.produto, ''))
         };
         await db.collection(APP_CONFIG.collectionPath).doc('historico_consolidado').set(cleanPayload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
@@ -2067,7 +2069,7 @@
           dataInicial: document.getElementById('dataInicialInput').value,
           dataFinal: document.getElementById('dataFinalInput').value,
           incluirSucataBobina: document.getElementById('toggleSucataBobina').checked,
-          products: allUploadedProducts
+          products: allUploadedProducts.filter(p => !isUsoConsumoIgnorado(p.Código ?? p.codigo, p.Produto ?? p.produto, p.Grupo ?? p.grupo))
         };
         await db.collection(APP_CONFIG.collectionPath).doc('operacao_atual').set(payload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
@@ -2094,7 +2096,10 @@
           historicoData = {
             updatedAt: data.updatedAt || null,
             resumo: data.resumo || [],
-            produtosMes: (data.produtosMes || []).filter(p => !isMateriaPrimaItem(p.codigo, p.produto, ''))
+            produtosMes: (data.produtosMes || []).filter(p =>
+              !isUsoConsumoIgnorado(p.codigo, p.produto, '') &&
+              !isMateriaPrimaItem(p.codigo, p.produto, '')
+            )
           };
           popularSeletorMesesHistorico();
           renderHistoricoView();
@@ -2155,6 +2160,7 @@
             if (!r['Mês'] || !/^\d{4}-\d{2}$/.test(String(r['Mês']).trim())) return false;
             const cod = parseInt(r['Código'], 10) || 0;
             const prod = String(r['Produto'] || '').trim();
+            if (isUsoConsumoIgnorado(cod, prod, '')) return false;
             return !isMateriaPrimaItem(cod, prod, '');
           })
           .map(r => ({
@@ -2296,9 +2302,14 @@
           const est = Number(item.estoque ?? item.Estoque) || 0;
           const valEst = Number(item.valorEstoque ?? item.ValorEstoque) || 0;
           const custoPos = Number(item.custoPosicao ?? item.CustoPosicao) || 0;
-          const custoUnit = custoPos > 0
-            ? custoPos
-            : (est > 0 && valEst > 0 ? valEst / est : (Number(item.CustoVenda || item.CMVUnit) || 0));
+          const valCompra = Number(item.valorCompra ?? item.ValorCompra) || 0;
+          const qtdCompra = Number(item.qtdCompra ?? item.QtdCompra) || 0;
+          const custoCompraUnit = qtdCompra > 0 ? (valCompra / qtdCompra) : 0;
+          const custoUnit = custoCompraUnit > 0
+            ? custoCompraUnit
+            : (custoPos > 0
+              ? custoPos
+              : (est > 0 && valEst > 0 ? valEst / est : (Number(item.CustoVenda || item.CMVUnit) || 0)));
           if (custoUnit > 0) custoPorCodigoMap[codItem] = custoUnit;
         }
       });
@@ -2473,7 +2484,11 @@
 
       const mesesPresentesHistorico = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
+          .filter(p =>
+            mesesAtivosSet.has(String(p.mes || '').trim()) &&
+            !isUsoConsumoIgnorado(p.codigo, p.produto, '') &&
+            !isMateriaPrimaItem(p.codigo, p.produto, '')
+          )
           .map(p => String(p.mes || '').trim())
       );
 
@@ -2484,6 +2499,7 @@
         .filter(p => mesesAtivosSet.has(p.mes))
         .forEach(p => {
           const cod = parseInt(p.codigo, 10) || 0;
+          if (isUsoConsumoIgnorado(cod, p.produto, '')) return;
           if (isMateriaPrimaItem(cod, p.produto, '')) return;
           if (isProdutoFabricacaoPropria(p.produto, '')) return;
 
@@ -2553,7 +2569,7 @@
           : '';
         const devRecenteQtd = prodAtualObj ? (Number(prodAtualObj.qtdDevolucao ?? prodAtualObj.QtdDevolucao) || 0) : 0;
         const custoCompraUnit = compraRecenteQtd > 0 ? (compraRecenteVal / compraRecenteQtd) : 0;
-        const custoUnitario = custoPorCodigoMap[p.codigo] || custoCompraUnit || 0;
+        const custoUnitario = custoCompraUnit || custoPorCodigoMap[p.codigo] || 0;
         const valorEstimadoCompra = (sugestaoCompra || 0) * custoUnitario;
 
         return {
@@ -2585,7 +2601,11 @@
       const mesesAtivosSet = new Set(resumoFiltrado.map(r => r.mes));
       const mesesReaisProdutos = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
+          .filter(p =>
+            mesesAtivosSet.has(String(p.mes || '').trim()) &&
+            !isUsoConsumoIgnorado(p.codigo, p.produto, '') &&
+            !isMateriaPrimaItem(p.codigo, p.produto, '')
+          )
           .map(p => String(p.mes || '').trim())
       );
       const qtdMeses = resumoFiltrado.length > 0 ? resumoFiltrado.length : (mesesReaisProdutos.size || 1);
@@ -2668,7 +2688,12 @@
 
         const porMesMap = {};
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(p.mes) && !isMateriaPrimaItem(p.codigo, p.produto, '') && (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico))
+          .filter(p =>
+            mesesAtivosSet.has(p.mes) &&
+            !isUsoConsumoIgnorado(p.codigo, p.produto, '') &&
+            !isMateriaPrimaItem(p.codigo, p.produto, '') &&
+            (p.codigo > 0 ? `C_${p.codigo}` === selectedSkuHistorico : p.produto === selectedSkuHistorico)
+          )
           .forEach(p => { porMesMap[p.mes] = (porMesMap[p.mes] || 0) + (Number(p.qtd) || 0); });
 
         skuEvolucaoChartInstance = new Chart(ctxSku, {
@@ -3243,10 +3268,10 @@
 
                 if (val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material') colProd = c;
                 if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod')) colGrupo = c;
-                if (val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
-                  if (colCompraVal === -1) colCompraVal = c;
-                } else if (val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
-                  if (colCompraQtd === -1) colCompraQtd = c;
+                if (c === 2 || val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
+                  if (colCompraVal === -1 || c === 2) colCompraVal = c;
+                } else if (c === 4 || val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
+                  if (colCompraQtd === -1 || c === 4) colCompraQtd = c;
                 } else if (val.includes('qtd. neg. dev') || val.includes('qtd dev') || val.includes('dev. vendas') || val.includes('devoluc')) {
                   if (colDevQtd === -1) colDevQtd = c;
                 } else if (val.includes('vlr. vendas') || val.includes('vlr vendas') || val.includes('valor vendas') || val.includes('faturam') || val.includes('venda') || val.includes('receit') || val.includes('total r$') || val.includes('vlr') || val === 'valor') {
@@ -3275,6 +3300,16 @@
             }
 
             if (headerRowIdx === -1) continue;
+
+            const headerRow = rawRows[headerRowIdx] || [];
+            if (colCompraVal === -1 && headerRow.length > 2) {
+              const h2 = normalizeText(headerRow[2]).toLowerCase();
+              if (h2.includes('compra') || h2.includes('vlr') || h2.includes('valor')) colCompraVal = 2;
+            }
+            if (colCompraQtd === -1 && headerRow.length > 4) {
+              const h4 = normalizeText(headerRow[4]).toLowerCase();
+              if (h4.includes('compra') || h4.includes('qtd') || h4.includes('qtde')) colCompraQtd = 4;
+            }
 
             if (colLocal !== -1 && colCusto === -1 && rawRows[headerRowIdx] && rawRows[headerRowIdx].length > 12) {
               colCusto = 12;
@@ -3386,7 +3421,11 @@
 
     function salvarBaseParaSimulador(lista) {
       const itensComEstoque = lista
-        .filter(item => (item.Estoque || 0) > 0 && !isMateriaPrimaItem(item.Código, item.Produto, item.Grupo))
+        .filter(item =>
+          (item.Estoque || 0) > 0 &&
+          !isUsoConsumoIgnorado(item.Código, item.Produto, item.Grupo) &&
+          !isMateriaPrimaItem(item.Código, item.Produto, item.Grupo)
+        )
         .map(item => {
           const qtd = item.Estoque || 0;
           const custoUnit = (item.CustoPosicao && item.CustoPosicao > 0)
@@ -3412,6 +3451,7 @@
     function isItemExcessoOuSemGiro(item) {
       const temEstoque = (item.Estoque || 0) > 0;
       if (!temEstoque) return false;
+      if (isUsoConsumoIgnorado(item.Código, item.Produto, item.Grupo)) return false;
       if (isMateriaPrimaItem(item.Código, item.Produto, item.Grupo)) return false;
       const semSaida = (item.Faturamento || 0) <= 0;
       const coberturaElevada = (item.DiasCobertura || 0) > 90 || item.DiasCobertura === 999;
@@ -3492,15 +3532,16 @@
         : 0;
 
       const itensComEntradaValida = rawProducts.filter(
-        p => !isUsoConsumoIgnorado(p.Código, p.Produto, p.Grupo) && (p.ValorCompra || 0) > 0
+        p => !isUsoConsumoIgnorado(p.Código, p.Produto, p.Grupo) && ((p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0)
       );
       const totalComprasVal = itensComEntradaValida.reduce((acc, p) => acc + (p.ValorCompra || 0), 0);
+      const totalComprasQtd = itensComEntradaValida.reduce((acc, p) => acc + (p.QtdCompra || 0), 0);
       const itensCompradosCount = itensComEntradaValida.length;
       const totalDevQtd = rawProducts.reduce((acc, p) => acc + (p.QtdDevolucao || 0), 0);
       const itensDevCount = rawProducts.filter(p => (p.QtdDevolucao || 0) > 0).length;
 
       document.getElementById('kpi-compras').innerText = formatBRL(totalComprasVal);
-      document.getElementById('kpi-compras-qtd').innerText = `${itensCompradosCount} SKUs`;
+      document.getElementById('kpi-compras-qtd').innerText = `${formatNum(totalComprasQtd, 2)} un (${itensCompradosCount} SKUs)`;
       document.getElementById('kpi-sub-compras').innerText = `Entradas no período • Dev: ${formatNum(totalDevQtd, 2)} (${itensDevCount} SKUs)`;
 
       document.getElementById('kpi-faturamento').innerText = formatBRL(totalFat);
@@ -3574,6 +3615,7 @@
       const ultimoMesSaidaPorChave = new Map();
       const saidasPorMesEChave = new Map();
       (historicoData.produtosMes || []).forEach(pm => {
+        if (isUsoConsumoIgnorado(pm.codigo, pm.produto, '')) return;
         if (isMateriaPrimaItem(pm.codigo, pm.produto, '')) return;
         const mes = String(pm.mes || '').trim();
         if (!/^\d{4}-\d{2}$/.test(mes)) return;
@@ -3617,6 +3659,7 @@
       const lista = fonteList
         .filter(p => {
           if ((p.Estoque || 0) <= 0) return false;
+          if (isUsoConsumoIgnorado(p.Código, p.Produto, p.Grupo)) return false;
           if (isMateriaPrimaItem(p.Código, p.Produto, p.Grupo)) return false;
 
           const codNorm = normalizarCodigoChave(p.Código);
