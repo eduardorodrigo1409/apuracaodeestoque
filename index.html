@@ -1455,32 +1455,10 @@
       return qtd;
     }
 
-    // Prioriza exatamente o valor explícito de Peso (kg) da planilha quando diferente de zero;
-    // só calcula quando Peso (kg) for zero.
+    // Usa estritamente o Peso Líquido (kg) informado na planilha de vendas/saídas.
     function getPesoSaidaEfetivoKg(p) {
-      const pesoDireto = Number(p['Peso (kg)']) || 0;
-      if (pesoDireto !== 0) return pesoDireto;
-
-      const cod = parseInt(p.Código || p.codigo) || 0;
-      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) return 0;
-
-      const qtd = Number(p.Quantidade) || 0;
-      if (qtd === 0) return 0;
-
-      if (isGrupoPesoFixo1Kg(p.Grupo, p.Produto, cod)) {
-        return qtd * 1.0;
-      }
-
-      const pu = getPesoUnitarioKg(p);
-      if (pu !== null && pu > 0 && isItemQuilo(p)) {
-        return qtd * pu;
-      }
-
-      if (isItemQuilo(p)) {
-        return qtd;
-      }
-
-      return 0;
+      if (!p) return 0;
+      return Number(p['Peso (kg)'] ?? p.PesoSaida ?? p.pesoSaida ?? 0) || 0;
     }
 
     function getEstoqueEfetivoKg(p) {
