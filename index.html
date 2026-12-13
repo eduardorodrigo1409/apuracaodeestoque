@@ -286,6 +286,9 @@
           <button type="button" onclick="switchTab('historico-consolidado')" id="tab-historico-consolidado" class="nav-tab px-4 py-2.5 text-amber-300 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
             <i class="fa-solid fa-chart-line text-amber-400"></i> Demanda & Sazonalidade
           </button>
+          <button type="button" onclick="switchTab('entradas-compras')" id="tab-entradas-compras" class="nav-tab px-4 py-2.5 text-cyan-300 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-dolly text-cyan-400"></i> Entradas (<span id="tab-count-entradas">0</span>)
+          </button>
           <button type="button" onclick="switchTab('visao-geral')" id="tab-visao-geral" class="nav-tab px-4 py-2.5 text-brand-muted hover:text-white transition flex items-center gap-2 whitespace-nowrap">
             <i class="fa-solid fa-chart-pie"></i> Estoque & Giro Atual
           </button>
@@ -693,12 +696,100 @@
       </div>
 
       <!-- ===================================================================== -->
+      <!-- TAB ENTRADAS: COMPRAS / ENTRADAS REALIZADAS NO PERÍODO              -->
+      <!-- ===================================================================== -->
+      <div id="content-entradas-compras" class="hidden space-y-6">
+        <div class="glass-panel rounded-2xl p-5 border-l-4 border-cyan-500 space-y-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-white text-base flex items-center gap-2">
+                <i class="fa-solid fa-dolly text-cyan-400"></i> Entradas de Compras no Período
+              </h3>
+              <p class="text-xs text-brand-muted" id="entradasSubtituloPeriodo">
+                Itens com entrada registrada no período selecionado (sem devolução de compras).
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select id="entradasGrupoFilter" onchange="renderEntradasComprasView()" class="bg-brand-bg border border-brand-border text-brand-text text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-cyan-400 cursor-pointer">
+                <option value="ALL">Todos os Grupos</option>
+              </select>
+
+              <div class="relative w-full sm:w-56">
+                <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-brand-muted text-xs"></i>
+                <input
+                  type="text"
+                  id="entradasSearchInput"
+                  placeholder="Buscar código ou produto..."
+                  oninput="renderEntradasComprasView()"
+                  class="w-full pl-8 pr-3 py-1.5 text-xs bg-brand-bg border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-cyan-400"
+                >
+              </div>
+
+              <button type="button" onclick="exportEntradasComprasExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow">
+                <i class="fa-solid fa-file-excel"></i> Exportar (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <!-- MINI-KPIS DE ENTRADAS -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass-card rounded-xl p-4 border border-cyan-500/25">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">Valor Comprado no Período</div>
+              <div class="text-xl font-extrabold text-white mt-1" id="entradas-kpi-valor">R$ 0,00</div>
+              <div class="text-[11px] text-brand-muted mt-1" id="entradas-kpi-periodo-lbl">Período atual</div>
+            </div>
+
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">SKUs com Entrada</div>
+              <div class="text-xl font-extrabold text-cyan-300 mt-1" id="entradas-kpi-skus">0 itens</div>
+              <div class="text-[11px] text-brand-muted mt-1">Itens movimentados na compra</div>
+            </div>
+
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">Quantidade Comprada</div>
+              <div class="text-xl font-extrabold text-emerald-300 mt-1" id="entradas-kpi-qtd">0</div>
+              <div class="text-[11px] text-brand-muted mt-1">Volume negociado de compra</div>
+            </div>
+
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">Peso Líquido de Compra</div>
+              <div class="text-xl font-extrabold text-indigo-300 mt-1" id="entradas-kpi-peso">0,000 kg</div>
+              <div class="text-[11px] text-brand-muted mt-1" id="entradas-kpi-custo-medio">Custo médio: R$ 0,00</div>
+            </div>
+          </div>
+
+          <!-- TABELA DE ENTRADAS -->
+          <div class="overflow-x-auto max-h-[540px]">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="sticky top-0 bg-[#0B0F17] z-10">
+                <tr class="border-b border-brand-border text-brand-muted uppercase font-semibold">
+                  <th class="py-3 px-2.5">#</th>
+                  <th class="py-3 px-2.5">Cód.</th>
+                  <th class="py-3 px-3">Produto</th>
+                  <th class="py-3 px-2.5">Grupo</th>
+                  <th class="py-3 px-2.5 text-right text-emerald-300">Qtd Comprada</th>
+                  <th class="py-3 px-2.5 text-right text-indigo-300">Peso Compra</th>
+                  <th class="py-3 px-2.5 text-right text-cyan-300">Valor Compra</th>
+                  <th class="py-3 px-2.5 text-right text-amber-300">Custo Unit. Entrada</th>
+                  <th class="py-3 px-2.5 text-right">Estoque Atual</th>
+                </tr>
+              </thead>
+              <tbody id="entradasComprasBody" class="divide-y divide-brand-border/40">
+                <tr><td colspan="9" class="text-center py-8 text-brand-muted">Nenhuma entrada carregada no período.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===================================================================== -->
       <!-- TAB 1: VISÃO GERAL (ESTOQUE & GIRO ATUAL SANKHYA)                     -->
       <!-- ===================================================================== -->
       <div id="content-visao-geral" class="hidden space-y-6">
 
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-          <div class="glass-card rounded-2xl p-5 transition-all border border-cyan-500/30">
+          <div onclick="switchTab('entradas-compras')" class="glass-card rounded-2xl p-5 transition-all border border-cyan-500/30 cursor-pointer hover:border-cyan-400" title="Clique para abrir a aba Entradas">
             <div class="flex items-center justify-between text-brand-muted mb-3">
               <span class="text-xs font-semibold uppercase tracking-wider text-cyan-300">ENTRADAS (COMPRAS)</span>
               <div class="w-8 h-8 rounded-lg bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
@@ -2136,8 +2227,172 @@
     }
 
     // =========================================================================
-    // AGILIDADE NA OPERAÇÃO DE COMPRAS (ATALHOS, CUSTO/VALOR, SELEÇÃO)
+    // ABA ENTRADAS: LISTAGEM E ANÁLISE DE COMPRAS REALIZADAS NO PERÍODO
     // =========================================================================
+    let currentEntradasList = [];
+
+    function obterListaEntradasPeriodo() {
+      const baseFonte = (Array.isArray(allUploadedProducts) && allUploadedProducts.length > 0)
+        ? allUploadedProducts
+        : rawProducts;
+
+      return (baseFonte || [])
+        .filter(p => {
+          const cod = p.Código || p.codigo;
+          const prod = p.Produto || p.produto;
+          const grp = p.Grupo || p.grupo;
+          if (isUsoConsumoIgnorado(cod, prod, grp)) return false;
+          const vCompra = Number(p.ValorCompra) || 0;
+          const qCompra = Number(p.QtdCompra) || 0;
+          const pCompra = Number(p.PesoCompra) || 0;
+          return vCompra !== 0 || qCompra !== 0 || pCompra !== 0;
+        })
+        .map(p => {
+          const valorCompra = Number(p.ValorCompra) || 0;
+          const qtdCompra = Number(p.QtdCompra) || 0;
+          const pesoCompra = Number(p.PesoCompra) || 0;
+          const custoUnitEntrada = qtdCompra > 0
+            ? (valorCompra / qtdCompra)
+            : (pesoCompra > 0 ? (valorCompra / pesoCompra) : 0);
+
+          return {
+            Código: p.Código || p.codigo || '',
+            Produto: p.Produto || p.produto || '',
+            Grupo: p.Grupo || p.grupo || 'GERAL',
+            QtdCompra: qtdCompra,
+            PesoCompra: pesoCompra,
+            ValorCompra: valorCompra,
+            CustoUnitEntrada: custoUnitEntrada,
+            Estoque: Number(p.Estoque) || 0,
+            PeriodoCompra: p.PeriodoCompra || obterRotuloPeriodoEntrada(p),
+            rawObj: p
+          };
+        })
+        .sort((a, b) => (b.ValorCompra || 0) - (a.ValorCompra || 0));
+    }
+
+    function renderEntradasComprasView() {
+      const todasEntradas = obterListaEntradasPeriodo();
+      const tabCntEl = document.getElementById('tab-count-entradas');
+      if (tabCntEl) tabCntEl.textContent = todasEntradas.length;
+
+      const grupoSel = document.getElementById('entradasGrupoFilter');
+      if (grupoSel) {
+        const valorAtualGrupo = grupoSel.value || 'ALL';
+        const gruposUnicos = [...new Set(todasEntradas.map(item => item.Grupo || 'GERAL'))].sort();
+        grupoSel.innerHTML = '<option value="ALL">Todos os Grupos</option>';
+        gruposUnicos.forEach(g => {
+          const opt = document.createElement('option');
+          opt.value = g;
+          opt.textContent = g;
+          grupoSel.appendChild(opt);
+        });
+        if ([...grupoSel.options].some(o => o.value === valorAtualGrupo)) {
+          grupoSel.value = valorAtualGrupo;
+        }
+      }
+
+      const termo = ((document.getElementById('entradasSearchInput') || {}).value || '').toLowerCase().trim();
+      const grupoFiltro = (document.getElementById('entradasGrupoFilter') || {}).value || 'ALL';
+
+      const filtradas = todasEntradas.filter(item => {
+        const matchGrupo = grupoFiltro === 'ALL' || item.Grupo === grupoFiltro;
+        const matchTermo = !termo ||
+          String(item.Produto || '').toLowerCase().includes(termo) ||
+          String(item.Código || '').toLowerCase().includes(termo) ||
+          String(item.Grupo || '').toLowerCase().includes(termo);
+        return matchGrupo && matchTermo;
+      });
+
+      currentEntradasList = filtradas;
+
+      const totalValor = filtradas.reduce((acc, i) => acc + (i.ValorCompra || 0), 0);
+      const totalQtd = filtradas.reduce((acc, i) => acc + (i.QtdCompra || 0), 0);
+      const totalPeso = filtradas.reduce((acc, i) => acc + (i.PesoCompra || 0), 0);
+      const custoMedioGlobal = totalQtd > 0 ? (totalValor / totalQtd) : (totalPeso > 0 ? (totalValor / totalPeso) : 0);
+
+      const periodoTexto = obterRotuloPeriodoEntrada(todasEntradas[0] || null);
+      const subEl = document.getElementById('entradasSubtituloPeriodo');
+      if (subEl) subEl.textContent = `Entradas registradas ${periodoTexto} (${todasEntradas.length} SKUs com compra).`;
+
+      const kpiValEl = document.getElementById('entradas-kpi-valor');
+      const kpiPerEl = document.getElementById('entradas-kpi-periodo-lbl');
+      const kpiSkusEl = document.getElementById('entradas-kpi-skus');
+      const kpiQtdEl = document.getElementById('entradas-kpi-qtd');
+      const kpiPesoEl = document.getElementById('entradas-kpi-peso');
+      const kpiCustoEl = document.getElementById('entradas-kpi-custo-medio');
+
+      if (kpiValEl) kpiValEl.textContent = formatBRL(totalValor);
+      if (kpiPerEl) kpiPerEl.textContent = `Referência: ${periodoTexto}`;
+      if (kpiSkusEl) kpiSkusEl.textContent = `${filtradas.length} ${filtradas.length === 1 ? 'item' : 'itens'}`;
+      if (kpiQtdEl) kpiQtdEl.textContent = formatNum(totalQtd, 2);
+      if (kpiPesoEl) kpiPesoEl.textContent = formatKG(totalPeso);
+      if (kpiCustoEl) kpiCustoEl.textContent = `Custo médio: ${formatBRL(custoMedioGlobal)}`;
+
+      const tbody = document.getElementById('entradasComprasBody');
+      if (!tbody) return;
+
+      if (filtradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-8 text-brand-muted">Nenhuma entrada encontrada para o período ou filtro selecionado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtradas.map((item, idx) => {
+        const pesoHtml = item.PesoCompra !== 0 ? formatKG(item.PesoCompra) : '<span class="text-brand-muted/50">-</span>';
+        const custoHtml = item.CustoUnitEntrada > 0 ? formatBRL(item.CustoUnitEntrada) : '<span class="text-brand-muted/50">-</span>';
+        const estHtml = item.rawObj ? formatQtdDisponivel(item.rawObj) : formatNum(item.Estoque, 2);
+        return `
+          <tr class="hover:bg-brand-cardHover/60 transition">
+            <td class="py-2.5 px-2.5 font-mono text-brand-muted">${idx + 1}º</td>
+            <td class="py-2.5 px-2.5 font-mono text-brand-muted">${item.Código || '-'}</td>
+            <td class="py-2.5 px-3 font-semibold text-white">
+              <div>${item.Produto}</div>
+              <div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada ${item.PeriodoCompra}</div>
+            </td>
+            <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${item.Grupo}</span></td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-300">${formatNum(item.QtdCompra, 2)}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${pesoHtml}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${formatBRL(item.ValorCompra)}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono text-amber-300">${custoHtml}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono text-white">${estHtml}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportEntradasComprasExcel() {
+      const lista = (currentEntradasList && currentEntradasList.length > 0)
+        ? currentEntradasList
+        : obterListaEntradasPeriodo();
+
+      if (!lista || lista.length === 0) {
+        mostrarAvisoSistema('Nenhuma entrada disponível para exportar.', 'Sem Entradas');
+        return;
+      }
+
+      const rows = lista.map((item, idx) => ({
+        'Item': idx + 1,
+        'Código': item.Código || '',
+        'Produto': item.Produto,
+        'Grupo': item.Grupo,
+        'Período': item.PeriodoCompra,
+        'Qtd Comprada': Number((item.QtdCompra || 0).toFixed(2)),
+        'Peso Compra (kg)': Number((item.PesoCompra || 0).toFixed(3)),
+        'Valor Compra (R$)': Number((item.ValorCompra || 0).toFixed(2)),
+        'Custo Unit. Entrada (R$)': Number((item.CustoUnitEntrada || 0).toFixed(2)),
+        'Estoque Atual': item.rawObj ? formatQtdDisponivelExport(item.rawObj) : Number((item.Estoque || 0).toFixed(2))
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Entradas_Periodo');
+      XLSX.writeFile(wb, `Entradas_Compras_${lista.length}_itens.xlsx`);
+      mostrarToastCompra(`Relatório de entradas exportado (${lista.length} itens).`);
+    }
+
+    // =========================================================================
+    // AGILIDADE NA OPERAÇÃO DE COMPRAS (ATALHOS, CUSTO/VALOR, SELEÇÃO)
+    // ==========================================================================
     let selectedCompraKeys = new Set();
     let ultimaListaPlanejamentoCompleta = [];
     let ultimaListaPlanejamentoFiltrada = [];
@@ -2947,7 +3202,7 @@
       }
 
       const sections = [
-        'historico-consolidado', 'planejamento-compras', 'visao-geral', 'estoque-parado',
+        'historico-consolidado', 'planejamento-compras', 'entradas-compras', 'visao-geral', 'estoque-parado',
         'curva-lucratividade', 'menos-vendidos', 'tabela-produtos', 'insights'
       ];
       sections.forEach(s => {
@@ -3083,7 +3338,7 @@
             const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
-            let colPeso = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
+            let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
             let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1;
             let headerRowIdx = -1;
 
@@ -3113,6 +3368,7 @@
                   if (!val.includes('compra') && !val.includes('dev') && colQtd === -1) colQtd = c;
                 }
                 if (val.includes('peso unit') || val.includes('peso_unit') || val.includes('pesounit') || val.includes('peso medio') || val.includes('peso med')) colPesoUnit = c;
+                else if (val.includes('peso liq. compras') || val.includes('peso liq compras') || (val.includes('peso') && val.includes('compra'))) colPesoCompra = c;
                 else if (val.includes('peso liq') || val.includes('peso')) colPeso = c;
                 if ((val === 'local' || val.includes('descr. local')) && !val.includes('cod')) colLocal = c;
 
@@ -3163,6 +3419,7 @@
 
               const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
               const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
+              const pesoCompra = colPesoCompra !== -1 ? parseNumericValue(row[colPesoCompra]) : 0;
               const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
               const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
               const compraVal = isGiroSankhyaSheet && row.length > 2
@@ -3190,6 +3447,7 @@
                   Faturamento: fat,
                   Quantidade: qtd,
                   'Peso (kg)': peso,
+                  PesoCompra: pesoCompra,
                   ValorCompra: compraVal,
                   QtdCompra: compraQtd,
                   PeriodoCompra: periodoEntradaAtual,
@@ -3208,6 +3466,7 @@
                 itemMap[key].Faturamento += fat;
                 itemMap[key].Quantidade += qtd;
                 itemMap[key]['Peso (kg)'] += peso;
+                itemMap[key].PesoCompra = (itemMap[key].PesoCompra || 0) + pesoCompra;
                 itemMap[key].ValorCompra = (itemMap[key].ValorCompra || 0) + compraVal;
                 itemMap[key].QtdCompra = (itemMap[key].QtdCompra || 0) + compraQtd;
                 if (periodoEntradaAtual) itemMap[key].PeriodoCompra = periodoEntradaAtual;
@@ -3405,6 +3664,7 @@
       renderCurvaLucratividadeTable();
       renderMenoresTabelas();
       renderProductsTable(activeFilteredProducts);
+      renderEntradasComprasView();
       updateCharts();
       updateInsights();
     }
