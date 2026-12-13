@@ -1423,6 +1423,8 @@
       if (gNorm.includes('TINTA') || pNorm.includes('TINTA ')) return true;
       if (gNorm.includes('FECHADURA') || pNorm.includes('FECHADURA')) return true;
       if (gNorm.includes('TRELICA') || pNorm.includes('TRELICA')) return true;
+      if (gNorm.includes('DISCO') || pNorm.includes('DISCO')) return true;
+      if (gNorm.includes('DOBRADICA') || pNorm.includes('DOBRADICA')) return true;
       if (gNorm.includes('TELHA') || pNorm.includes('TELHA ')) return true;
       return false;
     }
@@ -2231,10 +2233,78 @@
     // =========================================================================
     let currentEntradasList = [];
 
+    function isEntradaCompradaEmKg(item) {
+      if (!item) return false;
+      const raw = item.rawObj || item;
+      const pesoCompra = Number(item.PesoCompra) || 0;
+      if (pesoCompra > 0) return true;
+      return isItemQuilo(raw);
+    }
+
+    function formatQtdCompradaComUnidade(item) {
+      const qtd = Number(item.QtdCompra) || 0;
+      const raw = item.rawObj || item;
+      const isKg = isEntradaCompradaEmKg(item);
+      if (isKg) {
+        return `${formatNum(qtd, 3, true)} kg`;
+      }
+      const pu = getPesoUnitarioKg(raw);
+      const decimals = (pu && pu > 0 && Math.abs(qtd - Math.round(qtd)) > 1e-6) ? 2 : 0;
+      return `${formatNum(qtd, decimals, false)} un`;
+    }
+
+    function formatPesoCompraDetalhe(item) {
+      const pesoCompra = Number(item.PesoCompra) || 0;
+      if (pesoCompra !== 0) {
+        return formatKG(pesoCompra);
+      }
+      const raw = item.rawObj || item;
+      const qtd = Number(item.QtdCompra) || 0;
+      if (isItemQuilo(raw) && qtd > 0) {
+        return `${formatKG(qtd)} <span class="text-[9px] text-indigo-300/75">(qtd)</span>`;
+      }
+      const pu = getPesoUnitarioKg(raw);
+      if (pu && pu > 0 && qtd > 0) {
+        return `${formatKG(qtd * pu)} <span class="text-[9px] text-brand-muted">(est.)</span>`;
+      }
+      return '<span class="text-brand-muted/50">-</span>';
+    }
+
+    function formatEstoqueAtualEntradas(item) {
+      const raw = item.rawObj;
+      if (raw) {
+        const est = Number(raw.Estoque) || 0;
+        const pu = getPesoUnitarioKg(raw);
+        if (isTuboIndustrial(raw.Grupo, raw.Produto) || isItemQuilo(raw)) {
+          if (pu !== null && pu > 0 && est !== 0) {
+            const estUn = Math.round(est / pu);
+            return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
+          }
+          return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
+        }
+        return `<span class="font-bold text-white">${formatNum(est, 0)} un</span>`;
+      }
+
+      const estNum = Number(item.Estoque) || 0;
+      const isKg = isEntradaCompradaEmKg(item);
+      return isKg
+        ? `<span class="font-bold text-cyan-300">${formatKG(estNum)}</span>`
+        : `<span class="font-bold text-white">${formatNum(estNum, 0)} un</span>`;
+    }
+
     function obterListaEntradasPeriodo() {
       const baseFonte = (Array.isArray(allUploadedProducts) && allUploadedProducts.length > 0)
         ? allUploadedProducts
         : rawProducts;
+
+      const estoqueByCod = {};
+      const estoqueByProd = {};
+      (rawProducts || []).forEach(rp => {
+        const cod = parseInt(rp.Código || rp.codigo) || 0;
+        if (cod > 0) estoqueByCod[cod] = rp;
+        const nProd = normalizeText(rp.Produto || rp.produto);
+        if (nProd) estoqueByProd[nProd] = rp;
+      });
 
       return (baseFonte || [])
         .filter(p => {
@@ -2248,24 +2318,32 @@
           return vCompra !== 0 || qCompra !== 0 || pCompra !== 0;
         })
         .map(p => {
-          const valorCompra = Number(p.ValorCompra) || 0;
-          const qtdCompra = Number(p.QtdCompra) || 0;
-          const pesoCompra = Number(p.PesoCompra) || 0;
+          const codNum = parseInt(p.Código || p.codigo) || 0;
+          const prodNome = p.Produto || p.produto || '';
+          const nProd = normalizeText(prodNome);
+          const matchedRaw = (codNum > 0 && estoqueByCod[codNum]) ? estoqueByCod[codNum] : (estoqueByProd[nProd] || null);
+          const mergedObj = matchedRaw
+            ? { ...p, Estoque: matchedRaw.Estoque ?? p.Estoque, ValorEstoque: matchedRaw.ValorEstoque ?? p.ValorEstoque, CustoPosicao: matchedRaw.CustoPosicao ?? p.CustoPosicao, CustoVenda: matchedRaw.CustoVenda ?? p.CustoVenda, CMVUnit: matchedRaw.CMVUnit ?? p.CMVUnit, Grupo: (p.Grupo && p.Grupo !== 'GERAL') ? p.Grupo : (matchedRaw.Grupo || p.Grupo || 'GERAL') }
+            : p;
+
+          const valorCompra = Number(mergedObj.ValorCompra) || 0;
+          const qtdCompra = Number(mergedObj.QtdCompra) || 0;
+          const pesoCompra = Number(mergedObj.PesoCompra) || 0;
           const custoUnitEntrada = qtdCompra > 0
             ? (valorCompra / qtdCompra)
             : (pesoCompra > 0 ? (valorCompra / pesoCompra) : 0);
 
           return {
-            Código: p.Código || p.codigo || '',
-            Produto: p.Produto || p.produto || '',
-            Grupo: p.Grupo || p.grupo || 'GERAL',
+            Código: codNum || (mergedObj.Código || mergedObj.codigo || ''),
+            Produto: prodNome,
+            Grupo: mergedObj.Grupo || mergedObj.grupo || 'GERAL',
             QtdCompra: qtdCompra,
             PesoCompra: pesoCompra,
             ValorCompra: valorCompra,
             CustoUnitEntrada: custoUnitEntrada,
-            Estoque: Number(p.Estoque) || 0,
-            PeriodoCompra: p.PeriodoCompra || obterRotuloPeriodoEntrada(p),
-            rawObj: p
+            Estoque: Number(mergedObj.Estoque) || 0,
+            PeriodoCompra: mergedObj.PeriodoCompra || obterRotuloPeriodoEntrada(mergedObj),
+            rawObj: mergedObj
           };
         })
         .sort((a, b) => (b.ValorCompra || 0) - (a.ValorCompra || 0));
@@ -2308,7 +2386,12 @@
 
       const totalValor = filtradas.reduce((acc, i) => acc + (i.ValorCompra || 0), 0);
       const totalQtd = filtradas.reduce((acc, i) => acc + (i.QtdCompra || 0), 0);
-      const totalPeso = filtradas.reduce((acc, i) => acc + (i.PesoCompra || 0), 0);
+      const totalPeso = filtradas.reduce((acc, i) => {
+        const pc = Number(i.PesoCompra) || 0;
+        if (pc !== 0) return acc + pc;
+        if (i.rawObj && isItemQuilo(i.rawObj)) return acc + (Number(i.QtdCompra) || 0);
+        return acc;
+      }, 0);
       const custoMedioGlobal = totalQtd > 0 ? (totalValor / totalQtd) : (totalPeso > 0 ? (totalValor / totalPeso) : 0);
 
       const periodoTexto = obterRotuloPeriodoEntrada(todasEntradas[0] || null);
@@ -2338,9 +2421,10 @@
       }
 
       tbody.innerHTML = filtradas.map((item, idx) => {
-        const pesoHtml = item.PesoCompra !== 0 ? formatKG(item.PesoCompra) : '<span class="text-brand-muted/50">-</span>';
+        const qtdUnHtml = formatQtdCompradaComUnidade(item);
+        const pesoHtml = formatPesoCompraDetalhe(item);
         const custoHtml = item.CustoUnitEntrada > 0 ? formatBRL(item.CustoUnitEntrada) : '<span class="text-brand-muted/50">-</span>';
-        const estHtml = item.rawObj ? formatQtdDisponivel(item.rawObj) : formatNum(item.Estoque, 2);
+        const estHtml = formatEstoqueAtualEntradas(item);
         return `
           <tr class="hover:bg-brand-cardHover/60 transition">
             <td class="py-2.5 px-2.5 font-mono text-brand-muted">${idx + 1}º</td>
@@ -2350,7 +2434,7 @@
               <div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada ${item.PeriodoCompra}</div>
             </td>
             <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${item.Grupo}</span></td>
-            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-300">${formatNum(item.QtdCompra, 2)}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-300">${qtdUnHtml}</td>
             <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${pesoHtml}</td>
             <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${formatBRL(item.ValorCompra)}</td>
             <td class="py-2.5 px-2.5 text-right font-mono text-amber-300">${custoHtml}</td>
@@ -2370,18 +2454,26 @@
         return;
       }
 
-      const rows = lista.map((item, idx) => ({
-        'Item': idx + 1,
-        'Código': item.Código || '',
-        'Produto': item.Produto,
-        'Grupo': item.Grupo,
-        'Período': item.PeriodoCompra,
-        'Qtd Comprada': Number((item.QtdCompra || 0).toFixed(2)),
-        'Peso Compra (kg)': Number((item.PesoCompra || 0).toFixed(3)),
-        'Valor Compra (R$)': Number((item.ValorCompra || 0).toFixed(2)),
-        'Custo Unit. Entrada (R$)': Number((item.CustoUnitEntrada || 0).toFixed(2)),
-        'Estoque Atual': item.rawObj ? formatQtdDisponivelExport(item.rawObj) : Number((item.Estoque || 0).toFixed(2))
-      }));
+      const rows = lista.map((item, idx) => {
+        const isKg = isEntradaCompradaEmKg(item);
+        const pesoExport = (Number(item.PesoCompra) || 0) !== 0
+          ? Number(item.PesoCompra).toFixed(3)
+          : (isKg ? Number(item.QtdCompra || 0).toFixed(3) : '');
+
+        return {
+          'Item': idx + 1,
+          'Código': item.Código || '',
+          'Produto': item.Produto,
+          'Grupo': item.Grupo,
+          'Período': item.PeriodoCompra,
+          'Qtd Comprada': Number((item.QtdCompra || 0).toFixed(isKg ? 3 : 2)),
+          'Unidade Compra': isKg ? 'kg' : 'un',
+          'Peso Compra (kg)': pesoExport !== '' ? Number(pesoExport) : '',
+          'Valor Compra (R$)': Number((item.ValorCompra || 0).toFixed(2)),
+          'Custo Unit. Entrada (R$)': Number((item.CustoUnitEntrada || 0).toFixed(2)),
+          'Estoque Atual': item.rawObj ? formatQtdDisponivelExport(item.rawObj) : Number((item.Estoque || 0).toFixed(isKg ? 3 : 0))
+        };
+      });
 
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
