@@ -476,6 +476,20 @@
       <!-- ===================================================================== -->
       <div id="content-planejamento-compras" class="space-y-6">
 
+        <!-- ALERTA DE ESTOQUE CRÍTICO -->
+        <div id="alertaEstoqueCritico" class="hidden glass-panel rounded-2xl p-4 border-l-4 border-rose-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <p id="alertaEstoqueCriticoTexto" class="text-xs text-brand-text leading-relaxed"></p>
+          </div>
+          <button type="button" onclick="selecionarFiltroStatusRapido('URGENTE')" class="bg-rose-600 hover:bg-rose-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg shrink-0">
+            <i class="fa-solid fa-list text-sm"></i>
+            <span>Ver urgentes</span>
+          </button>
+        </div>
+
         <!-- PAINEL DE PARÂMETROS: PERÍODO BASE DE VENDAS + RÉGUAS DE LEAD TIME & ESTOQUE -->
         <div class="glass-panel rounded-2xl p-5 border-l-4 border-cyan-500 space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2332,6 +2346,18 @@
       }
     }
 
+    function resumirEstoqueCritico(prodList) {
+      const lista = Array.isArray(prodList) ? prodList : [];
+      const urgentes = lista.filter(p => p.statusCode === 'URGENTE');
+      const pontoPedido = lista.filter(p => p.statusCode === 'PONTO_PEDIDO');
+      return {
+        urgentes: urgentes.length,
+        pontoPedido: pontoPedido.length,
+        valorUrgentes: Math.round(urgentes.reduce((acc, p) => acc + (p.valorEstimadoCompra || 0), 0) * 100) / 100,
+        valorPontoPedido: Math.round(pontoPedido.reduce((acc, p) => acc + (p.valorEstimadoCompra || 0), 0) * 100) / 100
+      };
+    }
+
     async function salvarHistoricoNoFirebase(payload) {
       try {
         atualizarStatusFirebase('Salvando histórico na nuvem...', 'amber');
@@ -3212,6 +3238,20 @@
       const temEstoqueCarregado = (allUploadedProducts || []).length > 0;
 
       document.getElementById('tab-count-urgentes').innerText = alertasCompraCount;
+
+      const resumoCritico = resumirEstoqueCritico(prodList);
+      const bannerCritico = document.getElementById('alertaEstoqueCritico');
+      if (bannerCritico) {
+        if (temEstoqueCarregado && (resumoCritico.urgentes > 0 || resumoCritico.pontoPedido > 0)) {
+          document.getElementById('alertaEstoqueCriticoTexto').innerHTML =
+            `<strong class="text-rose-300">${resumoCritico.urgentes} produto(s) em compra urgente</strong> (cobertura até o lead time), ` +
+            `com compra estimada de <strong class="text-white">${formatBRL(resumoCritico.valorUrgentes)}</strong>. ` +
+            `Outros ${resumoCritico.pontoPedido} estão no ponto de pedido (${formatBRL(resumoCritico.valorPontoPedido)}).`;
+          bannerCritico.classList.remove('hidden');
+        } else {
+          bannerCritico.classList.add('hidden');
+        }
+      }
       document.getElementById('hist-kpi-alertas-compra').innerText = temEstoqueCarregado
         ? `${alertasCompraCount} SKUs`
         : 'Suba Estoque Atual';

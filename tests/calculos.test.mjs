@@ -185,6 +185,7 @@ const FUNCOES = [
   'validarArquivoBackup',
   'totaisDaLista',
   'montarRegistroImportacao',
+  'resumirEstoqueCritico',
 ];
 
 const codigoExtraido = [
@@ -764,5 +765,27 @@ describe('montarRegistroImportacao', () => {
     const r = api.montarRegistroImportacao([{ Faturamento: 10, ValorEstoque: 5 }], [], '2026-12-15T12:00:00.000Z', []);
     assert.equal(r.variacaoProdutos, 1);
     assert.equal(r.variacaoFaturamento, 10);
+  });
+});
+
+
+describe('resumirEstoqueCritico', () => {
+  it('conta urgentes e ponto de pedido com valores estimados', () => {
+    const r = api.resumirEstoqueCritico([
+      { statusCode: 'URGENTE', valorEstimadoCompra: 100.5 },
+      { statusCode: 'URGENTE', valorEstimadoCompra: 49.5 },
+      { statusCode: 'PONTO_PEDIDO', valorEstimadoCompra: 200 },
+      { statusCode: 'ABASTECIDO', valorEstimadoCompra: 999 },
+      { statusCode: 'SEM_ESTOQUE' },
+    ]);
+    assert.equal(r.urgentes, 2);
+    assert.equal(r.pontoPedido, 1);
+    assert.equal(r.valorUrgentes, 150);
+    assert.equal(r.valorPontoPedido, 200);
+  });
+
+  it('lista vazia retorna zeros', () => {
+    const r = api.resumirEstoqueCritico([]);
+    assert.equal(r.urgentes + r.pontoPedido + r.valorUrgentes + r.valorPontoPedido, 0);
   });
 });
