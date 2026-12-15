@@ -6,9 +6,9 @@
   <title>Gestão de Compras, Estoque & Reposição — Grupo Superaço</title>
 
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Google Fonts: Inter -->
@@ -1283,6 +1283,10 @@
       badge.innerHTML = `<i class="fa-solid fa-cloud"></i> ${texto}`;
     }
 
+    function escapeHtml(val) {
+      return String(val ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
     function normalizeText(str) {
       return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
     }
@@ -2013,6 +2017,16 @@
     // =========================================================================
     // SINCRONIZAÇÃO COM FIREBASE FIRESTORE (SALVAR E CARREGAR)
     // =========================================================================
+    async function salvarBackupDocumento(nomeDoc) {
+      const atual = await db.collection('dashboard_superaco').doc(nomeDoc).get();
+      if (atual.exists) {
+        await db.collection('dashboard_superaco').doc(nomeDoc + '_backup').set({
+          backupAt: new Date().toISOString(),
+          dados: atual.data()
+        });
+      }
+    }
+
     async function salvarHistoricoNoFirebase(payload) {
       try {
         atualizarStatusFirebase('Salvando histórico na nuvem...', 'amber');
@@ -2021,6 +2035,7 @@
           resumo: payload.resumo || [],
           produtosMes: payload.produtosMes || []
         };
+        await salvarBackupDocumento('historico_consolidado');
         await db.collection('dashboard_superaco').doc('historico_consolidado').set(cleanPayload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
       } catch (err) {
@@ -2041,11 +2056,13 @@
           incluirSucataBobina: document.getElementById('toggleSucataBobina').checked,
           products: allUploadedProducts
         };
+        await salvarBackupDocumento('operacao_atual');
         await db.collection('dashboard_superaco').doc('operacao_atual').set(payload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
       } catch (err) {
         console.error('Erro ao salvar operação no Firebase:', err);
         atualizarStatusFirebase('Erro ao salvar estoque', 'rose');
+        mostrarAvisoSistema('Não foi possível salvar a operação atual no Firebase. Detalhe: ' + err.message, 'Erro Firebase');
       }
     }
 
@@ -2456,10 +2473,10 @@
             <td class="py-2.5 px-2.5 font-mono text-brand-muted">${idx + 1}º</td>
             <td class="py-2.5 px-2.5 font-mono text-brand-muted">${item.Código || '-'}</td>
             <td class="py-2.5 px-3 font-semibold text-white">
-              <div>${item.Produto}</div>
+              <div>${escapeHtml(item.Produto)}</div>
               <div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada ${item.PeriodoCompra}</div>
             </td>
-            <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${item.Grupo}</span></td>
+            <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(item.Grupo)}</span></td>
             <td class="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-300">${qtdUnHtml}</td>
             <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${pesoHtml}</td>
             <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${formatBRL(item.ValorCompra)}</td>
@@ -3026,7 +3043,7 @@
               <td class="py-2.5 px-2 font-mono text-brand-muted">${idx + 1}º</td>
               <td class="py-2.5 px-2 font-mono text-brand-muted">${p.codigo || '-'}</td>
               <td class="py-2.5 px-2.5 font-semibold text-white">
-                <div>${p.produto}</div>
+                <div>${escapeHtml(p.produto)}</div>
                 ${(p.compraRecenteQtd > 0) ? `<div class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded">Entrada: ${p.compraPeriodoLabel || obterRotuloPeriodoEntrada(p)} • ${formatNum(p.compraRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')} ${p.un}</div>` : ''}
                 ${p.devRecenteQtd > 0 ? `<div class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded ml-1">Dev: ${formatNum(p.devRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')}</div>` : ''}
               </td>
@@ -3993,9 +4010,9 @@
         const compraBadge = ((p.QtdCompra || 0) > 0) ? ` <span class="ml-1 inline-block align-middle bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.5 rounded text-[10px] font-mono">Entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatNum(p.QtdCompra, isKgCompra ? 3 : 2, isKgCompra)} ${isKgCompra ? 'kg' : 'un'}</span>` : '';
         return `
           <tr class="hover:bg-brand-cardHover/60 transition">
-            <td class="py-3 px-3 font-mono text-brand-muted">${p.Código || '-'}</td>
-            <td class="py-3 px-3 font-semibold text-white">${p.Produto}${ultSaidaBadge}${compraBadge}</td>
-            <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
+            <td class="py-3 px-3 font-mono text-brand-muted">${escapeHtml(p.Código || '-')}</td>
+            <td class="py-3 px-3 font-semibold text-white">${escapeHtml(p.Produto)}${ultSaidaBadge}${compraBadge}</td>
+            <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(p.Grupo)}</span></td>
             <td class="py-3 px-3 text-right font-bold text-amber-400">${formatQtdDisponivel(p)}</td>
             <td class="py-3 px-3 text-right font-mono text-cyan-400">${formatBRL(p.CustoPosicao)}</td>
             <td class="py-3 px-3 text-right font-bold text-rose-400">${formatBRL(p.ValorEstoque)}</td>
@@ -4046,13 +4063,13 @@
         return `
           <tr class="hover:bg-brand-cardHover/60 transition">
             <td class="py-3 px-3 text-brand-muted font-mono">${p.PosicaoLucro}</td>
-            <td class="py-3 px-3 text-brand-muted font-mono">${p.Código || '-'}</td>
+            <td class="py-3 px-3 text-brand-muted font-mono">${escapeHtml(p.Código || '-')}</td>
             <td class="py-3 px-3 font-semibold text-white">
-              <div>${p.Produto}</div>
+              <div>${escapeHtml(p.Produto)}</div>
               ${((p.QtdCompra || 0) > 0) ? `<div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatNum(p.QtdCompra, isKgCompra ? 3 : 2, isKgCompra)} ${isKgCompra ? 'kg' : 'un'}</div>` : ''}
               ${(p.QtdDevolucao || 0) > 0 ? `<div class="mt-0.5 inline-block bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono ml-1">Dev: ${formatNum(p.QtdDevolucao, isKgCompra ? 3 : 2, isKgCompra)}</div>` : ''}
             </td>
-            <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
+            <td class="py-3 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(p.Grupo)}</span></td>
             <td class="py-3 px-3 text-right font-bold text-white">${formatBRL(p.Faturamento)}</td>
             <td class="py-3 px-3 text-right font-mono text-brand-muted">${formatBRL(p.CMVVendido)}</td>
             <td class="py-3 px-3 text-right font-bold ${margemTextColor}">${formatBRL(p.MargemBruta)}</td>
@@ -4110,7 +4127,7 @@
       const htmlRows = [];
       baixoGiroGruposList.forEach((g, idx) => {
         const isExpanded = expandedMenoresGrupos.has(g.name);
-        const safeGroup = g.name.replace(/'/g, "\\'");
+        const safeGroup = escapeHtml(g.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         const itensDoGrupo = rawProducts
           .filter(p => (p.Grupo || 'OUTROS') === g.name)
           .sort((a, b) => (a.Faturamento || 0) - (b.Faturamento || 0));
@@ -4127,7 +4144,7 @@
               ${idx + 1}º
             </td>
             <td class="py-3 px-3 font-bold text-white">
-              ${g.name}
+              ${escapeHtml(g.name)}
               <span class="ml-2 text-[10px] font-normal text-amber-300/80">(${itensDoGrupo.length} ${itensDoGrupo.length === 1 ? 'produto' : 'produtos'})</span>
             </td>
             <td class="py-3 px-3 text-right font-bold text-amber-400">${formatBRL(g.total)}</td>
@@ -4150,7 +4167,7 @@
               <tr class="bg-[#0B0F17]/90 border-y border-amber-500/20">
                 <td colspan="7" class="p-3">
                   <div class="text-[11px] font-bold text-amber-300 mb-2 flex items-center justify-between">
-                    <span><i class="fa-solid fa-boxes-stacked mr-1.5"></i> Produtos do grupo: ${g.name}</span>
+                    <span><i class="fa-solid fa-boxes-stacked mr-1.5"></i> Produtos do grupo: ${escapeHtml(g.name)}</span>
                     <span class="text-brand-muted font-normal">Ordenados do menor para o maior giro</span>
                   </div>
                   <div class="overflow-x-auto">
@@ -4175,8 +4192,8 @@
                           const compraTag = ((p.QtdCompra || 0) > 0) ? ` <span class="ml-1 bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[9px] font-mono">Entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatNum(p.QtdCompra, isKgCompra ? 3 : 2, isKgCompra)} ${isKgCompra ? 'kg' : 'un'}</span>` : '';
                           return `
                             <tr class="hover:bg-brand-card/60">
-                              <td class="py-1.5 px-2 font-mono text-brand-muted">${p.Código || '-'}</td>
-                              <td class="py-1.5 px-2 font-semibold text-white">${p.Produto}${compraTag}</td>
+                              <td class="py-1.5 px-2 font-mono text-brand-muted">${escapeHtml(p.Código || '-')}</td>
+                              <td class="py-1.5 px-2 font-semibold text-white">${escapeHtml(p.Produto)}${compraTag}</td>
                               <td class="py-1.5 px-2 text-right font-mono text-indigo-300">${formatUnidadesVendidas(p)}</td>
                               <td class="py-1.5 px-2 text-right font-bold text-amber-300">${formatBRL(p.Faturamento)}</td>
                               <td class="py-1.5 px-2 text-right font-mono text-cyan-300">${formatQtdDisponivel(p)}</td>
@@ -4224,9 +4241,9 @@
         const compraTag = ((p.QtdCompra || 0) > 0) ? ` <span class="ml-1 bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[9px] font-mono">Entrada: ${obterRotuloPeriodoEntrada(p)} • ${formatNum(p.QtdCompra, isKgCompra ? 3 : 2, isKgCompra)} ${isKgCompra ? 'kg' : 'un'}</span>` : '';
         return `
           <tr class="hover:bg-brand-cardHover/60 transition">
-            <td class="py-2.5 px-3 font-mono text-brand-muted">${p.Código || '-'}</td>
-            <td class="py-2.5 px-3 font-semibold text-white">${p.Produto}${compraTag}</td>
-            <td class="py-2.5 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
+            <td class="py-2.5 px-3 font-mono text-brand-muted">${escapeHtml(p.Código || '-')}</td>
+            <td class="py-2.5 px-3 font-semibold text-white">${escapeHtml(p.Produto)}${compraTag}</td>
+            <td class="py-2.5 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(p.Grupo)}</span></td>
             <td class="py-2.5 px-3 text-right font-mono text-indigo-300">${formatUnidadesVendidas(p)}</td>
             <td class="py-2.5 px-3 text-right font-bold text-amber-300">${formatBRL(p.Faturamento)}</td>
             <td class="py-2.5 px-3 text-right font-mono text-cyan-300">${formatQtdDisponivel(p)}</td>
@@ -4267,7 +4284,7 @@
 
       container.innerHTML = top5.map((g, idx) => {
         const isExpanded = expandedTopGrupos.has(g.name);
-        const safeGroup = g.name.replace(/'/g, "\\'");
+        const safeGroup = escapeHtml(g.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         const produtosDoGrupo = rawProducts
           .filter(p => (p.Grupo || 'OUTROS') === g.name)
           .sort((a, b) => (b.Faturamento || 0) - (a.Faturamento || 0));
@@ -4280,7 +4297,7 @@
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
                   <i class="fa-solid ${isExpanded ? 'fa-chevron-down text-indigo-400' : 'fa-chevron-right text-brand-muted'} text-[10px]"></i>
-                  <span class="text-xs font-bold text-white truncate">${idx + 1}º ${g.name}</span>
+                  <span class="text-xs font-bold text-white truncate">${idx + 1}º ${escapeHtml(g.name)}</span>
                 </div>
                 <div class="text-[11px] text-brand-muted mt-0.5 pl-4">
                   ${g.skus} SKUs • Cobertura: <b class="text-cyan-300">${cobLabel}</b> • Share: <b class="text-indigo-300">${g.share}%</b>
@@ -4309,8 +4326,8 @@
                     return `
                       <div class="py-1.5 flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                          <div class="font-semibold text-white truncate" title="${p.Produto}">
-                            <span class="font-mono text-brand-muted mr-1">${p.Código || '-'}</span>${p.Produto}${compraMiniTag}
+                          <div class="font-semibold text-white truncate" title="${escapeHtml(p.Produto)}">
+                            <span class="font-mono text-brand-muted mr-1">${escapeHtml(p.Código || '-')}</span>${escapeHtml(p.Produto)}${compraMiniTag}
                           </div>
                           <div class="text-[10px] text-brand-muted font-mono">
                             Disp: <span class="text-cyan-300">${formatQtdDisponivel(p)}</span> • Saída: <span class="text-indigo-300">${formatUnidadesVendidas(p)}</span>
@@ -4353,9 +4370,9 @@
         return `
           <tr class="hover:bg-brand-cardHover/60 transition">
             <td class="py-2.5 px-3 text-brand-muted font-mono">${idx + 1}</td>
-            <td class="py-2.5 px-3 text-brand-muted font-mono">${p.Código || '-'}</td>
-            <td class="py-2.5 px-3 font-semibold text-white max-w-xs truncate" title="${p.Produto}">${p.Produto}${compraTag}${devTag}</td>
-            <td class="py-2.5 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${p.Grupo}</span></td>
+            <td class="py-2.5 px-3 text-brand-muted font-mono">${escapeHtml(p.Código || '-')}</td>
+            <td class="py-2.5 px-3 font-semibold text-white max-w-xs truncate" title="${escapeHtml(p.Produto)}">${escapeHtml(p.Produto)}${compraTag}${devTag}</td>
+            <td class="py-2.5 px-3"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(p.Grupo)}</span></td>
             <td class="py-2.5 px-3 text-right font-bold text-white">${formatBRL(p.Faturamento)}</td>
             <td class="py-2.5 px-3 text-right font-mono text-indigo-300">${formatUnidadesVendidas(p)}</td>
             <td class="py-2.5 px-3 text-right font-mono text-cyan-300">${formatPesoVendido(p)}</td>
@@ -4395,7 +4412,7 @@
 
       const top10Prods = rawProducts.slice(0, 10);
       if (top10Prods.length > 0) {
-        document.getElementById('top-product-champion').innerHTML = `Item Líder de Giro: <b>${top10Prods[0].Produto}</b>`;
+        document.getElementById('top-product-champion').innerHTML = `Item Líder de Giro: <b>${escapeHtml(top10Prods[0].Produto)}</b>`;
         document.getElementById('top-product-val').innerText = formatBRL(top10Prods[0].Faturamento);
       }
 
