@@ -251,6 +251,10 @@
             <i class="fa-solid fa-clock-rotate-left text-sm"></i>
             <span>Registro</span>
           </button>
+          <button type="button" onclick="compararComImportacaoAnterior()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg" title="Compara a operação atual com a importação anterior">
+            <i class="fa-solid fa-code-compare text-sm"></i>
+            <span>Comparar</span>
+          </button>
           <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Restaura os dados a partir de um arquivo de backup JSON">
             <i class="fa-solid fa-upload text-sm"></i>
             <span>Restaurar Backup</span>
@@ -2356,6 +2360,68 @@
         valorUrgentes: Math.round(urgentes.reduce((acc, p) => acc + (p.valorEstimadoCompra || 0), 0) * 100) / 100,
         valorPontoPedido: Math.round(pontoPedido.reduce((acc, p) => acc + (p.valorEstimadoCompra || 0), 0) * 100) / 100
       };
+    }
+
+    function compararListasProdutos(atual, anterior) {
+      const chave = (p) => (p.Código > 0 ? 'cod:' + p.Código : 'nome:' + normalizeText(p.Produto));
+      const mapaAnterior = new Map((anterior || []).map(p => [chave(p), p]));
+      const mapaAtual = new Map((atual || []).map(p => [chave(p), p]));
+      const entraram = [];
+      const sairam = [];
+      const custoMudou = [];
+      mapaAtual.forEach((p, k) => {
+        const antes = mapaAnterior.get(k);
+        if (!antes) { entraram.push(p); return; }
+        const custoAntes = antes.CustoPosicao || 0;
+        const custoAgora = p.CustoPosicao || 0;
+        if (custoAntes > 0 && custoAgora > 0 && Math.abs(custoAgora - custoAntes) / custoAntes >= 0.01) {
+          custoMudou.push({
+            codigo: p.Código, produto: p.Produto,
+            custoAntes, custoAgora,
+            variacaoPct: Math.round(((custoAgora - custoAntes) / custoAntes) * 1000) / 10
+          });
+        }
+      });
+      mapaAnterior.forEach((p, k) => { if (!mapaAtual.has(k)) sairam.push(p); });
+      custoMudou.sort((a, b) => Math.abs(b.variacaoPct) - Math.abs(a.variacaoPct));
+      return { entraram, sairam, custoMudou };
+    }
+
+    async function compararComImportacaoAnterior() {
+      try {
+        const docAtual = await db.collection('dashboard_superaco').doc('operacao_atual').get();
+        const docBackup = await db.collection('dashboard_superaco').doc('operacao_atual_backup').get();
+        if (!docAtual.exists || !Array.isArray(docAtual.data().products)) {
+          mostrarAvisoSistema('Ainda não há operação atual salva para comparar.', 'Comparar importações');
+          return;
+        }
+        if (!docBackup.exists || !docBackup.data().dados || !Array.isArray(docBackup.data().dados.products)) {
+          mostrarAvisoSistema('Ainda não há importação anterior guardada. A comparação fica disponível a partir da próxima importação.', 'Comparar importações');
+          return;
+        }
+        const atual = docAtual.data().products;
+        const anterior = docBackup.data().dados.products;
+        const comp = compararListasProdutos(atual, anterior);
+        const fmt = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const linhas = [
+          `Atual: ${atual.length} produtos • Anterior: ${anterior.length} produtos`,
+          `Entraram: ${comp.entraram.length} • Saíram: ${comp.sairam.length} • Custo mudou ≥1%: ${comp.custoMudou.length}`
+        ];
+        if (comp.entraram.length > 0) {
+          linhas.push('', 'Entraram (até 5):', ...comp.entraram.slice(0, 5).map(p => `• ${p.Código || '-'} - ${p.Produto}`));
+        }
+        if (comp.sairam.length > 0) {
+          linhas.push('', 'Saíram (até 5):', ...comp.sairam.slice(0, 5).map(p => `• ${p.Código || '-'} - ${p.Produto}`));
+        }
+        if (comp.custoMudou.length > 0) {
+          linhas.push('', 'Maiores mudanças de custo (até 5):',
+            ...comp.custoMudou.slice(0, 5).map(c => `• ${c.codigo || '-'} - ${c.produto}: ${fmt(c.custoAntes)} → ${fmt(c.custoAgora)} (${c.variacaoPct >= 0 ? '+' : ''}${c.variacaoPct}%)`));
+        }
+        mostrarAvisoSistema(linhas.join('\n'), 'Comparar importações');
+      } catch (err) {
+        console.error('Erro ao comparar importações:', err);
+        mostrarAvisoSistema('Não foi possível comparar. Detalhe: ' + err.message, 'Comparar importações');
+      }
     }
 
     async function salvarHistoricoNoFirebase(payload) {

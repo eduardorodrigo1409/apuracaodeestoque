@@ -186,6 +186,7 @@ const FUNCOES = [
   'totaisDaLista',
   'montarRegistroImportacao',
   'resumirEstoqueCritico',
+  'compararListasProdutos',
 ];
 
 const codigoExtraido = [
@@ -787,5 +788,34 @@ describe('resumirEstoqueCritico', () => {
   it('lista vazia retorna zeros', () => {
     const r = api.resumirEstoqueCritico([]);
     assert.equal(r.urgentes + r.pontoPedido + r.valorUrgentes + r.valorPontoPedido, 0);
+  });
+});
+
+
+describe('compararListasProdutos', () => {
+  it('detecta entraram, saíram e mudança de custo', () => {
+    const anterior = [
+      { Código: 1, Produto: 'A', CustoPosicao: 100 },
+      { Código: 2, Produto: 'B', CustoPosicao: 50 },
+      { Código: 3, Produto: 'C', CustoPosicao: 10 },
+    ];
+    const atual = [
+      { Código: 1, Produto: 'A', CustoPosicao: 110 },
+      { Código: 3, Produto: 'C', CustoPosicao: 10.05 },
+      { Código: 4, Produto: 'D', CustoPosicao: 20 },
+    ];
+    const r = api.compararListasProdutos(atual, anterior);
+    assert.equal(r.entraram.length, 1);
+    assert.equal(r.entraram[0].Código, 4);
+    assert.equal(r.sairam.length, 1);
+    assert.equal(r.sairam[0].Código, 2);
+    assert.equal(r.custoMudou.length, 1);
+    assert.equal(r.custoMudou[0].variacaoPct, 10);
+  });
+
+  it('listas iguais não geram diferenças', () => {
+    const lista = [{ Código: 1, Produto: 'A', CustoPosicao: 100 }];
+    const r = api.compararListasProdutos(lista, lista);
+    assert.equal(r.entraram.length + r.sairam.length + r.custoMudou.length, 0);
   });
 });
