@@ -2437,6 +2437,8 @@
         const temGalpao = locais['GALPAO'] !== undefined;
         const temSemiAcabado = locais['SEMI ACABADO EM BOBINA'] !== undefined;
         let atual = { ...item };
+        const nomesLocais = Object.keys(locais);
+        if (nomesLocais.length === 1 && !atual.Local) atual.Local = nomesLocais[0];
 
         if (temAcessorios && temGalpao) {
           atual.Estoque = locais['ACESSORIOS'].estoque;
@@ -2467,6 +2469,16 @@
         if (!zerado) resultado.push(atual);
       });
       return resultado;
+    }
+
+    // Na lista de menor giro só entram materiais dos locais Acessórios e
+    // Galpão (regra do Edu, 15/12/2026); matéria-prima, semi acabado, sucata
+    // e demais locais ficam fora. Item sem local (dado antigo ou só giro)
+    // continua entrando para a lista não esvaziar.
+    function itemLocalPermitidoBaixoGiro(item) {
+      const local = normalizeText(item && item.Local);
+      if (!local) return true;
+      return local === 'ACESSORIOS' || local === 'GALPAO';
     }
 
     async function salvarHistoricoNoFirebase(payload) {
@@ -4703,7 +4715,7 @@
         const isExpanded = expandedMenoresGrupos.has(g.name);
         const safeGroup = escapeHtml(g.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         const itensDoGrupo = rawProducts
-          .filter(p => (p.Grupo || 'OUTROS') === g.name)
+          .filter(p => (p.Grupo || 'OUTROS') === g.name && itemLocalPermitidoBaixoGiro(p))
           .sort((a, b) => (a.Faturamento || 0) - (b.Faturamento || 0));
 
         const cobLabel = g.stockQty <= 0 ? '0 dias' : (g.coberturaDias >= 999 ? 'Sem giro' : `${g.coberturaDias} dias`);
@@ -4830,7 +4842,10 @@
     }
 
     function renderMenoresTabelas() {
-      baixoGiroGruposList = [...rawGroups].sort((a, b) => a.total - b.total).slice(0, 10);
+      const totalFatBaixoGiro = rawProducts.reduce((acc, p) => acc + (p.Faturamento || 0), 0);
+      baixoGiroGruposList = generateGroupsFromProducts(
+        rawProducts.filter(itemLocalPermitidoBaixoGiro), totalFatBaixoGiro
+      ).sort((a, b) => a.total - b.total).slice(0, 10);
       renderMenoresGruposRows();
 
       baixoGiroProdutosList = [...rawProducts]

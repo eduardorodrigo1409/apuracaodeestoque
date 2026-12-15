@@ -189,6 +189,7 @@ const FUNCOES = [
   'compararListasProdutos',
   'aplicarRegrasLocaisEstoque',
   'detectarColunasPlanilha',
+  'itemLocalPermitidoBaixoGiro',
 ];
 
 const codigoExtraido = [
@@ -901,5 +902,21 @@ describe('detectarColunasPlanilha', () => {
     assert.equal(header[col.colPeso], 'Peso (kg)');
     assert.equal(header[col.colCMV], 'CMV');
     assert.equal(header[col.colCustoVenda], 'Custo médio');
+  });
+});
+
+
+describe('itemLocalPermitidoBaixoGiro', () => {
+  it('só acessórios e galpão entram na lista de menor giro', () => {
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'ACESSÓRIOS' }), true);
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'GALPÃO' }), true);
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'MATÉRIA-PRIMA' }), false);
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'SEMI ACABADO EM BOBINA' }), false);
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'SUCATA' }), false);
+  });
+
+  it('item sem local continua entrando (dado antigo ou só giro)', () => {
+    assert.equal(api.itemLocalPermitidoBaixoGiro({}), true);
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: '' }), true);
   });
 });
