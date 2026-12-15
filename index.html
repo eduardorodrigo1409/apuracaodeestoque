@@ -247,6 +247,10 @@
             <i class="fa-solid fa-download text-sm"></i>
             <span>Exportar Backup</span>
           </button>
+          <button type="button" onclick="mostrarRegistroImportacoes()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg" title="Mostra o histórico das últimas importações">
+            <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+            <span>Registro</span>
+          </button>
           <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Restaura os dados a partir de um arquivo de backup JSON">
             <i class="fa-solid fa-upload text-sm"></i>
             <span>Restaurar Backup</span>
@@ -2271,6 +2275,63 @@
       }
     }
 
+    function totaisDaLista(produtos) {
+      const lista = Array.isArray(produtos) ? produtos : [];
+      return {
+        produtos: lista.length,
+        faturamento: lista.reduce((acc, p) => acc + (p.Faturamento || 0), 0),
+        valorEstoque: lista.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0)
+      };
+    }
+
+    function montarRegistroImportacao(produtosNovos, produtosAnteriores, quandoISO, arquivos) {
+      const novos = totaisDaLista(produtosNovos);
+      const anteriores = totaisDaLista(produtosAnteriores);
+      return {
+        quando: quandoISO,
+        arquivos: arquivos || [],
+        produtos: novos.produtos,
+        faturamento: Math.round(novos.faturamento * 100) / 100,
+        valorEstoque: Math.round(novos.valorEstoque * 100) / 100,
+        variacaoProdutos: novos.produtos - anteriores.produtos,
+        variacaoFaturamento: Math.round((novos.faturamento - anteriores.faturamento) * 100) / 100,
+        variacaoValorEstoque: Math.round((novos.valorEstoque - anteriores.valorEstoque) * 100) / 100
+      };
+    }
+
+    async function registrarImportacaoNoFirebase(produtosNovos, produtosAnteriores, arquivos) {
+      try {
+        const registro = montarRegistroImportacao(produtosNovos, produtosAnteriores, new Date().toISOString(), arquivos);
+        const doc = await db.collection('dashboard_superaco').doc('registro_importacoes').get();
+        const anteriores = (doc.exists && Array.isArray(doc.data().registros)) ? doc.data().registros : [];
+        const registros = [registro, ...anteriores].slice(0, 50);
+        await db.collection('dashboard_superaco').doc('registro_importacoes').set({ registros });
+      } catch (err) {
+        console.error('Erro ao registrar importação:', err);
+      }
+    }
+
+    async function mostrarRegistroImportacoes() {
+      try {
+        const doc = await db.collection('dashboard_superaco').doc('registro_importacoes').get();
+        const registros = (doc.exists && Array.isArray(doc.data().registros)) ? doc.data().registros : [];
+        if (registros.length === 0) {
+          mostrarAvisoSistema('Nenhuma importação registrada ainda. O registro começa a partir da próxima importação de planilhas.', 'Registro de importações');
+          return;
+        }
+        const fmt = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const sinal = (v) => (v > 0 ? '+' : '') + fmt(v);
+        const linhas = registros.slice(0, 12).map(r => {
+          const quando = new Date(r.quando).toLocaleString('pt-BR');
+          return `${quando} — ${r.produtos} produtos (${r.variacaoProdutos >= 0 ? '+' : ''}${r.variacaoProdutos})\n  Faturamento: ${fmt(r.faturamento)} (${sinal(r.variacaoFaturamento)})\n  Valor em estoque: ${fmt(r.valorEstoque)} (${sinal(r.variacaoValorEstoque)})`;
+        });
+        mostrarAvisoSistema(linhas.join('\n\n'), 'Registro de importações');
+      } catch (err) {
+        console.error('Erro ao ler registro de importações:', err);
+        mostrarAvisoSistema('Não foi possível ler o registro. Detalhe: ' + err.message, 'Registro de importações');
+      }
+    }
+
     async function salvarHistoricoNoFirebase(payload) {
       try {
         atualizarStatusFirebase('Salvando histórico na nuvem...', 'amber');
@@ -3973,9 +4034,11 @@
         currentDisplayedProducts = [];
         selectedCompraKeys.clear();
 
+        const produtosAnterioresImportacao = allUploadedProducts;
         allUploadedProducts = listaFinal;
         switchTab('planejamento-compras');
         aplicarFiltrosBase(true, true);
+        registrarImportacaoNoFirebase(listaFinal, produtosAnterioresImportacao, statsImportacao.arquivos);
       } catch (err) {
         console.error('Erro na leitura das planilhas:', err);
         mostrarAvisoSistema('Erro ao processar a planilha: ' + err.message, 'Erro na Importação');

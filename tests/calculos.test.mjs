@@ -183,6 +183,8 @@ const FUNCOES = [
   'parseNumericValue',
   'avaliarImportacaoPlanilhas',
   'validarArquivoBackup',
+  'totaisDaLista',
+  'montarRegistroImportacao',
 ];
 
 const codigoExtraido = [
@@ -737,5 +739,30 @@ describe('validarArquivoBackup', () => {
   it('recusa backup sem nenhum documento conhecido', () => {
     const r = api.validarArquivoBackup({ origem: 'apuracaodeestoque', documentos: { outro: {} } });
     assert.equal(r.ok, false);
+  });
+});
+
+
+describe('montarRegistroImportacao', () => {
+  it('calcula totais e variações em relação à importação anterior', () => {
+    const anteriores = [{ Faturamento: 100, ValorEstoque: 50 }];
+    const novos = [
+      { Faturamento: 150.5, ValorEstoque: 80 },
+      { Faturamento: 49.5, ValorEstoque: 20 },
+    ];
+    const r = api.montarRegistroImportacao(novos, anteriores, '2026-12-15T12:00:00.000Z', ['estoque.xlsx']);
+    assert.equal(r.produtos, 2);
+    assert.equal(r.faturamento, 200);
+    assert.equal(r.valorEstoque, 100);
+    assert.equal(r.variacaoProdutos, 1);
+    assert.equal(r.variacaoFaturamento, 100);
+    assert.equal(r.variacaoValorEstoque, 50);
+    assert.equal(r.quando, '2026-12-15T12:00:00.000Z');
+  });
+
+  it('sem importação anterior, variação é o total', () => {
+    const r = api.montarRegistroImportacao([{ Faturamento: 10, ValorEstoque: 5 }], [], '2026-12-15T12:00:00.000Z', []);
+    assert.equal(r.variacaoProdutos, 1);
+    assert.equal(r.variacaoFaturamento, 10);
   });
 });
