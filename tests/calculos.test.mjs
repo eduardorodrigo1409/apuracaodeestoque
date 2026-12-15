@@ -1,0 +1,652 @@
+// Testes de caracterização dos cálculos críticos do painel apuracaodeestoque.
+//
+// Como rodar (a partir da raiz do repositório):
+//   node --test
+// ou só este arquivo:
+//   node --test tests/calculos.test.mjs
+//
+// Estratégia: o painel é um index.html único. Estes testes NÃO alteram o
+// index.html; eles leem o arquivo, extraem pelo nome as declarações das
+// funções puras (e das constantes de que elas dependem) e as avaliam num
+// contexto isolado (node:vm), sem DOM e sem Firebase.
+//
+// São testes de CARACTERIZAÇÃO: registram o comportamento atual do código,
+// para que uma atualização futura que mude um cálculo quebre um teste em vez
+// de passar despercebida. Onde o comportamento atual parece suspeito, o caso
+// está marcado com "SUSPEITO:" — o teste trava o comportamento de hoje, mas a
+// decisão de corrigir é do Edu.
+
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const html = readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+
+// ---------------------------------------------------------------------------
+// Extração de declarações do index.html (brace matching ciente de strings,
+// template literals, comentários e regex)
+// ---------------------------------------------------------------------------
+
+// Avança o índice para depois de uma string/template/comentário/regex que
+// começa em `i`, ou retorna -1 se ali não começa nenhum deles.
+// `prevChar` é o último caractere de código (não-espaço) antes de `i`, usado
+// para distinguir regex literal de divisão.
+function skipNonCode(src, i, prevChar = '') {
+  const ch = src[i];
+  const next = src[i + 1];
+  if (ch === '/' && next !== '/' && next !== '*') {
+    // Regex literal só pode começar depois de operador/abertura/início.
+    if (prevChar === '' || '(=,:;!&|?{}[]+-*%<>^~'.includes(prevChar)) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < src.length) {
+        const c = src[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) {
+          j++;
+          while (j < src.length && /[a-z]/i.test(src[j])) j++; // flags
+          return j;
+        } else if (c === '\n') break;
+        j++;
+      }
+    }
+    return -1;
+  }
+  if (ch === '/' && next === '/') {
+    const end = src.indexOf('\n', i);
+    return end === -1 ? src.length : end;
+  }
+  if (ch === '/' && next === '*') {
+    const end = src.indexOf('*/', i + 2);
+    return end === -1 ? src.length : end + 2;
+  }
+  if (ch === "'" || ch === '"') {
+    let j = i + 1;
+    while (j < src.length) {
+      if (src[j] === '\\') { j += 2; continue; }
+      if (src[j] === ch) return j + 1;
+      j++;
+    }
+    return src.length;
+  }
+  if (ch === '`') {
+    let j = i + 1;
+    while (j < src.length) {
+      if (src[j] === '\\') { j += 2; continue; }
+      if (src[j] === '`') return j + 1;
+      if (src[j] === '$' && src[j + 1] === '{') {
+        // Expressão dentro do template: pula até a chave que fecha.
+        let depth = 1;
+        j += 2;
+        while (j < src.length && depth > 0) {
+          const skipped = skipNonCode(src, j);
+          if (skipped !== -1) { j = skipped; continue; }
+          if (src[j] === '{') depth++;
+          else if (src[j] === '}') depth--;
+          j++;
+        }
+        continue;
+      }
+      j++;
+    }
+    return src.length;
+  }
+  return -1;
+}
+
+// Extrai `function nome(...) { ... }` inteira pelo nome.
+function extractFunction(src, name) {
+  const re = new RegExp(`function\\s+${name}\\s*\\(`);
+  const m = re.exec(src);
+  assert.ok(m, `função ${name} não encontrada no index.html`);
+  const start = m.index;
+  const bodyStart = src.indexOf('{', start);
+  assert.ok(bodyStart !== -1, `corpo de ${name} não encontrado`);
+  let depth = 0;
+  let i = bodyStart;
+  let prevChar = '';
+  while (i < src.length) {
+    const skipped = skipNonCode(src, i, prevChar);
+    if (skipped !== -1) { i = skipped; prevChar = ')'; continue; }
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') {
+      depth--;
+      if (depth === 0) return src.slice(start, i + 1);
+    }
+    if (!/\s/.test(src[i])) prevChar = src[i];
+    i++;
+  }
+  assert.fail(`chave de fechamento de ${name} não encontrada`);
+}
+
+// Extrai `const NOME = ...;` / `let NOME = ...;` inteira pelo nome.
+function extractDeclaration(src, name) {
+  const re = new RegExp(`(?:const|let)\\s+${name}\\s*=`);
+  const m = re.exec(src);
+  assert.ok(m, `declaração ${name} não encontrada no index.html`);
+  const start = m.index;
+  let depth = 0;
+  let i = start;
+  let prevChar = '';
+  while (i < src.length) {
+    const skipped = skipNonCode(src, i, prevChar);
+    if (skipped !== -1) { i = skipped; prevChar = ')'; continue; }
+    const ch = src[i];
+    if (ch === '{' || ch === '[' || ch === '(') depth++;
+    else if (ch === '}' || ch === ']' || ch === ')') depth--;
+    else if (ch === ';' && depth === 0) return src.slice(start, i + 1);
+    if (!/\s/.test(ch)) prevChar = ch;
+    i++;
+  }
+  assert.fail(`ponto e vírgula final de ${name} não encontrado`);
+}
+
+const DECLARACOES = [
+  'CODIGOS_MATERIA_PRIMA',
+  'CODIGOS_USO_CONSUMO_IGNORADOS',
+  'PESOS_UNITARIOS_POR_CODIGO',
+  'CODIGOS_BOBINA_GALV_UN',
+  'pesosUnitariosCustom',
+];
+
+const FUNCOES = [
+  'escapeHtml',
+  'normalizeText',
+  'isMateriaPrimaItem',
+  'isCodigoIgnoradoCompras',
+  'isUsoConsumoIgnorado',
+  'isProdutoFabricacaoPropria',
+  'getPesoUnitarioCustom',
+  'isGrupoSempreUnidade',
+  'isGrupoPesoFixo1Kg',
+  'isVergalhaoOuFioMaquina',
+  'isTuboIndustrial',
+  'isItemQuilo',
+  'getPesoUnitarioInfo',
+  'getPesoUnitarioKg',
+  'getQtdSaidaEfetivaUn',
+  'getPesoSaidaEfetivoKg',
+  'getEstoqueEfetivoKg',
+  'getSaidaReferencia',
+  'getEasterDate',
+  'formatDateISO',
+  'addDays',
+  'getFeriadosBrasil',
+  'calcularDiasUteisEntreDatas',
+  'parseNumericValue',
+];
+
+const codigoExtraido = [
+  ...DECLARACOES.map((nome) => extractDeclaration(html, nome)),
+  ...FUNCOES.map((nome) => extractFunction(html, nome)),
+  // Expõe as funções e um setter para o estado mutável pesosUnitariosCustom.
+  `globalThis.__api = { ${FUNCOES.join(', ')},
+     __setPesosUnitariosCustom: (v) => { pesosUnitariosCustom = v; } };`,
+].join('\n\n');
+
+const contexto = vm.createContext({ console });
+vm.runInContext(codigoExtraido, contexto, { filename: 'index.html (trechos extraídos)' });
+const api = contexto.__api;
+
+beforeEach(() => {
+  api.__setPesosUnitariosCustom({});
+});
+
+// ---------------------------------------------------------------------------
+// parseNumericValue — leitura de números da planilha
+// ---------------------------------------------------------------------------
+describe('parseNumericValue', () => {
+  const casos = [
+    // [entrada, esperado, descrição]
+    [1234.56, 1234.56, 'número já numérico passa direto'],
+    [0, 0, 'zero numérico'],
+    [NaN, 0, 'NaN vira 0'],
+    [null, 0, 'null vira 0'],
+    [undefined, 0, 'undefined vira 0'],
+    ['', 0, 'string vazia vira 0'],
+    ['   ', 0, 'só espaços vira 0'],
+    ['abc', 0, 'texto sem número vira 0'],
+    ['42', 42, 'inteiro simples'],
+    ['1.234,56', 1234.56, 'formato BR: milhar com ponto, decimal com vírgula'],
+    ['1.234.567,89', 1234567.89, 'formato BR com dois milhares'],
+    ['1,234.56', 1234.56, 'formato US: milhar com vírgula, decimal com ponto'],
+    ['1234,56', 1234.56, 'decimal com vírgula sem milhar'],
+    ['1234.56', 1234.56, 'decimal com ponto sem milhar'],
+    ['0,5', 0.5, 'decimal menor que 1 com vírgula'],
+    ['0.5', 0.5, 'decimal menor que 1 com ponto'],
+    ['R$ 1.234,56', 1234.56, 'prefixo R$ é removido'],
+    ['R$1.234,56', 1234.56, 'prefixo R$ sem espaço'],
+    ['-1.234,56', -1234.56, 'negativo com sinal'],
+    ['(1.234,56)', -1234.56, 'negativo entre parênteses (contábil)'],
+    ['(R$ 500,00)', -500, 'negativo entre parênteses com R$'],
+    ['1.234', 1234, 'ponto com 3 casas = milhar (1.234 -> 1234)'],
+    ['12.345', 12345, 'ponto com 3 casas e 2 dígitos antes = milhar'],
+    ['1,234', 1234, 'vírgula com 3 casas = milhar US (1,234 -> 1234)'],
+    ['0,500', 0.5, '0,500 é decimal (parte inteira zero não vira milhar)'],
+    ['1234.567', 1234.567, '4 dígitos antes do ponto = decimal, não milhar'],
+    ['1.234.567', 1234567, 'dois pontos = milhares'],
+    ['  7,5  ', 7.5, 'espaços nas bordas são removidos'],
+  ];
+  for (const [entrada, esperado, descricao] of casos) {
+    it(`${descricao}: ${JSON.stringify(entrada)} -> ${esperado}`, () => {
+      assert.equal(api.parseNumericValue(entrada), esperado);
+    });
+  }
+
+  it('SUSPEITO: hífen em qualquer posição marca negativo ("5-" -> -5)', () => {
+    assert.equal(api.parseNumericValue('5-'), -5);
+  });
+
+  it('SUSPEITO: "1,2345" (4 casas após a vírgula) é decimal 1.2345, mas "1,234" é milhar', () => {
+    assert.equal(api.parseNumericValue('1,2345'), 1.2345);
+  });
+
+  it('SUSPEITO: "10,25%" vira 1025 — o % conta como 3ª casa após a vírgula e ela é tratada como milhar', () => {
+    assert.equal(api.parseNumericValue('10,25%'), 1025);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// normalizeText / escapeHtml
+// ---------------------------------------------------------------------------
+describe('normalizeText', () => {
+  const casos = [
+    ['Vergalhão CA-50', 'VERGALHAO CA-50'],
+    ['  tubo   industrial ', 'TUBO   INDUSTRIAL'], // trim nas bordas, espaços internos ficam
+    ['AÇO INOX', 'ACO INOX'],
+    ['Matéria-Prima', 'MATERIA-PRIMA'],
+    ['', ''],
+    [null, ''],
+    [undefined, ''],
+    [123, '123'],
+  ];
+  for (const [entrada, esperado] of casos) {
+    it(`${JSON.stringify(entrada)} -> ${JSON.stringify(esperado)}`, () => {
+      assert.equal(api.normalizeText(entrada), esperado);
+    });
+  }
+});
+
+describe('escapeHtml', () => {
+  const casos = [
+    ['<script>alert(1)</script>', '&lt;script&gt;alert(1)&lt;/script&gt;'],
+    ['a & b', 'a &amp; b'],
+    ['"aspas"', '&quot;aspas&quot;'],
+    ["d'água", 'd&#39;água'],
+    ['VERGALHAO 10MM', 'VERGALHAO 10MM'],
+    ['', ''],
+    [null, ''],
+    [undefined, ''],
+    [0, '0'],
+  ];
+  for (const [entrada, esperado] of casos) {
+    it(`${JSON.stringify(entrada)} -> ${JSON.stringify(esperado)}`, () => {
+      assert.equal(api.escapeHtml(entrada), esperado);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Regras de classificação: matéria-prima, uso/consumo, fabricação própria
+// ---------------------------------------------------------------------------
+describe('isMateriaPrimaItem', () => {
+  it('códigos fixos de matéria-prima retornam true mesmo sem nome', () => {
+    for (const cod of [2108, 2110, 2111, 2014, 2015, 2016]) {
+      assert.equal(api.isMateriaPrimaItem(cod, '', ''), true, `código ${cod}`);
+    }
+  });
+  it('código como string também é reconhecido', () => {
+    assert.equal(api.isMateriaPrimaItem('2108', '', ''), true);
+  });
+  it('"MATÉRIA PRIMA" no grupo retorna true', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'BOBINA LAMINADA', 'MATÉRIA PRIMA'), true);
+  });
+  it('"FIO MÁQUINA" no produto retorna true', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'FIO MÁQUINA 6,5MM', 'AÇO'), true);
+  });
+  it('vergalhão em rolo é matéria-prima', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'VERGALHÃO CA-60 5MM ROLO', 'AÇO'), true);
+  });
+  it('vergalhão em bobina é matéria-prima', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'VERGALHAO CA-60 BOBINA', 'AÇO'), true);
+  });
+  it('vergalhão com grupo VERGALHÃO é matéria-prima', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'VERGALHÃO CA-50 10MM', 'VERGALHÃO'), true);
+  });
+  it('vergalhão em barra, grupo genérico, NÃO é matéria-prima', () => {
+    assert.equal(api.isMateriaPrimaItem(0, 'VERGALHÃO CA-50 10MM BARRA', 'AÇO'), false);
+  });
+  it('produto comum retorna false', () => {
+    assert.equal(api.isMateriaPrimaItem(999, 'TUBO INDUSTRIAL 2 POL', 'TUBOS'), false);
+  });
+  it('sem argumentos retorna false', () => {
+    assert.equal(api.isMateriaPrimaItem(), false);
+  });
+});
+
+describe('isCodigoIgnoradoCompras / isUsoConsumoIgnorado', () => {
+  it('códigos 2329, 2330 e 2331 são ignorados', () => {
+    for (const cod of [2329, 2330, 2331]) {
+      assert.equal(api.isCodigoIgnoradoCompras(cod), true, `código ${cod}`);
+    }
+  });
+  it('código ignorado como string é reconhecido', () => {
+    assert.equal(api.isCodigoIgnoradoCompras('2330'), true);
+  });
+  it('código comum não é ignorado', () => {
+    assert.equal(api.isCodigoIgnoradoCompras(1389), false);
+    assert.equal(api.isCodigoIgnoradoCompras(0), false);
+    assert.equal(api.isCodigoIgnoradoCompras(), false);
+  });
+  it('SUSPEITO: dígitos são extraídos de qualquer texto ("23-29" -> 2329, ignorado)', () => {
+    assert.equal(api.isCodigoIgnoradoCompras('23-29'), true);
+  });
+  it('grupo MATERIAL DE USO E CONSUMO é ignorado', () => {
+    assert.equal(api.isUsoConsumoIgnorado(0, 'OLEO DIESEL', 'MATERIAL DE USO E CONSUMO'), true);
+  });
+  it('USO E CONSUMO COMBUSTIVEL é ignorado', () => {
+    assert.equal(api.isUsoConsumoIgnorado(0, 'DIESEL S10', 'USO E CONSUMO COMBUSTÍVEL'), true);
+  });
+  it('USO E CONSUMO ARLA 32 é ignorado', () => {
+    assert.equal(api.isUsoConsumoIgnorado(0, 'ARLA 32 20L', 'USO E CONSUMO ARLA 32'), true);
+  });
+  it('produto de revenda comum não é ignorado', () => {
+    assert.equal(api.isUsoConsumoIgnorado(1389, 'PERFIL U 100MM', 'PERFIS'), false);
+  });
+});
+
+describe('isProdutoFabricacaoPropria', () => {
+  const casos = [
+    ['TELA SOLDADA 15X15', '', true],
+    ['TELAS POP 2X3', '', true],
+    ['COLUNA 8MM 6M', '', true],
+    ['COLUNA 10MM', '', true],
+    ['COLUNA 10,0 MM', '', true],
+    ['COLUNAS 8.0MM', '', true],
+    ['COLUNA 12MM', '', false], // só 8 e 10 mm são fabricação própria
+    ['COLUNA PRONTA', '', false], // sem bitola não conta
+    ['VERGALHAO CA-50 10MM', '', false],
+    ['MALHA POP', 'TELAS', true], // grupo também conta
+  ];
+  for (const [produto, grupo, esperado] of casos) {
+    it(`${produto} / ${grupo || '(sem grupo)'} -> ${esperado}`, () => {
+      assert.equal(api.isProdutoFabricacaoPropria(produto, grupo), esperado);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Regras de peso
+// ---------------------------------------------------------------------------
+// Produtos de exemplo no formato das planilhas (Código/Produto/Grupo/Unidade/
+// Estoque/Quantidade/"Peso (kg)").
+const vergalhao = {
+  Código: 900001, Produto: 'VERGALHÃO CA-50 10MM', Grupo: 'VERGALHÃO',
+  Unidade: 'KG', Estoque: 5000, Quantidade: 1200, 'Peso (kg)': 1200,
+};
+const tuboIndustrial = {
+  Código: 900002, Produto: 'TUBO INDUSTRIAL 2 POL', Grupo: 'TUBO INDUSTRIAL',
+  Unidade: 'UN', Estoque: 300, Quantidade: 50, 'Peso (kg)': 850,
+};
+const tinta = {
+  Código: 900003, Produto: 'TINTA ACRÍLICA 18L', Grupo: 'TINTAS',
+  Unidade: 'UN', Estoque: 40, Quantidade: 10, 'Peso (kg)': 0,
+};
+const prego = {
+  Código: 900004, Produto: 'PREGO 17X27', Grupo: 'PREGOS',
+  Unidade: 'KG', Estoque: 250, Quantidade: 25, 'Peso (kg)': 25,
+};
+// Código 1389 está na tabela auditada com 12,78 kg/un.
+const itemTabelaAuditada = {
+  Código: 1389, Produto: 'ITEM CÓDIGO 1389', Grupo: 'GERAL',
+  Unidade: 'UN', Estoque: 255.6, Quantidade: 127.8, 'Peso (kg)': 127.8,
+};
+
+describe('isItemQuilo', () => {
+  it('vergalhão é item em kg', () => {
+    assert.equal(api.isItemQuilo(vergalhao), true);
+  });
+  it('fio máquina é item em kg', () => {
+    assert.equal(api.isItemQuilo({ Produto: 'FIO MÁQUINA 6,5MM', Grupo: 'AÇO' }), true);
+  });
+  it('tubo industrial é item em kg', () => {
+    assert.equal(api.isItemQuilo(tuboIndustrial), true);
+  });
+  it('tinta é item em unidade (não kg)', () => {
+    assert.equal(api.isItemQuilo(tinta), false);
+  });
+  it('prego é item em kg (peso fixo 1 kg)', () => {
+    assert.equal(api.isItemQuilo(prego), true);
+  });
+  it('código com peso na tabela auditada é item em kg', () => {
+    assert.equal(api.isItemQuilo(itemTabelaAuditada), true);
+  });
+  it('unidade KG na planilha marca item em kg', () => {
+    assert.equal(api.isItemQuilo({ Código: 900010, Produto: 'SUCATA PRENSADA', Grupo: 'SUCATA', Unidade: 'KG' }), true);
+  });
+  it('item comum em unidade não é kg', () => {
+    assert.equal(api.isItemQuilo({ Código: 900011, Produto: 'PARAFUSO SEXTAVADO', Grupo: 'FIXAÇÃO', Unidade: 'UN' }), false);
+  });
+  it('bobina galvanizada (cód. 2231) é unidade, apesar de ter peso na tabela', () => {
+    assert.equal(api.isItemQuilo({ Código: 2231, Produto: 'BOBINA GALVANIZADA', Grupo: 'BOBINAS', Unidade: 'UN' }), false);
+  });
+  it('peso manual (custom) marca item em kg', () => {
+    api.__setPesosUnitariosCustom({ 900012: 2.5 });
+    assert.equal(api.isItemQuilo({ Código: 900012, Produto: 'PEÇA ESPECIAL', Grupo: 'GERAL', Unidade: 'UN' }), true);
+  });
+  it('null/undefined retorna false', () => {
+    assert.equal(api.isItemQuilo(null), false);
+    assert.equal(api.isItemQuilo(undefined), false);
+  });
+});
+
+describe('getPesoUnitarioInfo / getPesoUnitarioKg', () => {
+  // Comparação campo a campo: objetos criados dentro do vm têm outro protótipo.
+  function assertInfo(produto, pesoUnit, origem) {
+    const info = api.getPesoUnitarioInfo(produto);
+    assert.equal(info.pesoUnit, pesoUnit);
+    assert.equal(info.origem, origem);
+  }
+
+  it('código da tabela auditada: 1389 -> 12,78 kg (TABELA_AUDITADA)', () => {
+    assertInfo(itemTabelaAuditada, 12.78, 'TABELA_AUDITADA');
+    assert.equal(api.getPesoUnitarioKg(itemTabelaAuditada), 12.78);
+  });
+  it('prego: peso fixo 1 kg (TABELA_1KG)', () => {
+    assertInfo(prego, 1.0, 'TABELA_1KG');
+  });
+  it('arame e bobina CA 60 também são 1 kg fixo', () => {
+    assert.equal(api.getPesoUnitarioKg({ Produto: 'ARAME RECOZIDO', Grupo: 'ARAMES' }), 1.0);
+    assert.equal(api.getPesoUnitarioKg({ Produto: 'BOBINA CA 60 4,2MM', Grupo: 'BOBINA CA 60' }), 1.0);
+  });
+  it('tinta (sempre unidade): pesoUnit null, origem UNIDADE', () => {
+    assertInfo(tinta, null, 'UNIDADE');
+    assert.equal(api.getPesoUnitarioKg(tinta), null);
+  });
+  it('bobina galvanizada 2231: UNIDADE, mesmo com 26 kg na tabela', () => {
+    assertInfo({ Código: 2231, Produto: 'BOBINA GALVANIZADA', Grupo: 'BOBINAS' }, null, 'UNIDADE');
+  });
+  it('peso manual tem prioridade sobre a tabela auditada (MANUAL)', () => {
+    api.__setPesosUnitariosCustom({ 1389: 99 });
+    assertInfo(itemTabelaAuditada, 99, 'MANUAL');
+  });
+  it('SUSPEITO: peso manual também vence "sempre unidade" (tinta com custom vira MANUAL, mas isItemQuilo continua false)', () => {
+    api.__setPesosUnitariosCustom({ 900003: 20 });
+    assertInfo(tinta, 20, 'MANUAL');
+    assert.equal(api.isItemQuilo(tinta), false);
+  });
+  it('peso do Sankhya é usado quando não há tabela (SANKHYA)', () => {
+    const p = { Código: 900020, Produto: 'PERFIL ESPECIAL', Grupo: 'PERFIS', Unidade: 'KG', PesoUnitarioSankhya: 4.2 };
+    assertInfo(p, 4.2, 'SANKHYA');
+  });
+  it('tabela auditada tem prioridade sobre o peso do Sankhya', () => {
+    const p = { ...itemTabelaAuditada, PesoUnitarioSankhya: 1 };
+    assert.equal(api.getPesoUnitarioInfo(p).origem, 'TABELA_AUDITADA');
+  });
+  it('sem tabela nem Sankhya: peso da venda / quantidade (CALCULO_VENDA)', () => {
+    const p = { Código: 900021, Produto: 'CHAPA ESPECIAL', Grupo: 'CHAPAS', Unidade: 'KG', Quantidade: 10, 'Peso (kg)': 45 };
+    assertInfo(p, 4.5, 'CALCULO_VENDA');
+  });
+  it('fallback é o último recurso (FALLBACK)', () => {
+    const p = { Código: 900022, Produto: 'ITEM SEM PESO', Grupo: 'GERAL', Unidade: 'UN', PesoUnitarioFallback: 3 };
+    assertInfo(p, 3, 'FALLBACK');
+  });
+  it('sem nenhum dado: pesoUnit null, origem SEM_DADO', () => {
+    const p = { Código: 900023, Produto: 'ITEM SEM PESO', Grupo: 'GERAL', Unidade: 'UN' };
+    assertInfo(p, null, 'SEM_DADO');
+  });
+  it('vergalhão com venda em kg: peso unitário vira Peso/Quantidade = 1 (CALCULO_VENDA)', () => {
+    assertInfo(vergalhao, 1, 'CALCULO_VENDA');
+  });
+  it('vergalhão sem venda: SEM_DADO (controlado direto em kg)', () => {
+    assertInfo({ ...vergalhao, Quantidade: 0, 'Peso (kg)': 0 }, null, 'SEM_DADO');
+  });
+});
+
+describe('getQtdSaidaEfetivaUn', () => {
+  it('vergalhão: quantidade já está em kg, retorna como está', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn(vergalhao), 1200);
+  });
+  it('tubo industrial: retorna a quantidade como está', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn(tuboIndustrial), 50);
+  });
+  it('tinta (unidade): retorna a quantidade como está', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn(tinta), 10);
+  });
+  it('prego (1 kg fixo): retorna a quantidade como está', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn(prego), 25);
+  });
+  it('item da tabela com Quantidade = Peso (kg): converte kg para unidades (127,8 / 12,78 = 10)', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn(itemTabelaAuditada), 10);
+  });
+  it('item da tabela sem Peso (kg): assume Quantidade em kg e converte (127,8 / 12,78 = 10)', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn({ ...itemTabelaAuditada, 'Peso (kg)': 0 }), 10);
+  });
+  it('item da tabela com Quantidade diferente do Peso: assume Quantidade já em unidades', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn({ ...itemTabelaAuditada, Quantidade: 10 }), 10);
+  });
+  it('quantidade zero retorna zero', () => {
+    assert.equal(api.getQtdSaidaEfetivaUn({ ...itemTabelaAuditada, Quantidade: 0 }), 0);
+  });
+});
+
+describe('getPesoSaidaEfetivoKg', () => {
+  it('usa estritamente o "Peso (kg)" da planilha', () => {
+    assert.equal(api.getPesoSaidaEfetivoKg(vergalhao), 1200);
+    assert.equal(api.getPesoSaidaEfetivoKg(tuboIndustrial), 850);
+  });
+  it('aceita os campos alternativos PesoSaida/pesoSaida', () => {
+    assert.equal(api.getPesoSaidaEfetivoKg({ PesoSaida: 33 }), 33);
+    assert.equal(api.getPesoSaidaEfetivoKg({ pesoSaida: 44 }), 44);
+  });
+  it('sem peso retorna 0; null retorna 0', () => {
+    assert.equal(api.getPesoSaidaEfetivoKg({}), 0);
+    assert.equal(api.getPesoSaidaEfetivoKg(null), 0);
+  });
+});
+
+describe('getEstoqueEfetivoKg', () => {
+  it('vergalhão: estoque já está em kg', () => {
+    assert.equal(api.getEstoqueEfetivoKg(vergalhao), 5000);
+  });
+  it('tubo industrial: estoque retornado como está', () => {
+    assert.equal(api.getEstoqueEfetivoKg(tuboIndustrial), 300);
+  });
+  it('item da tabela auditada com peso unitário: estoque retornado como está (já em kg)', () => {
+    assert.equal(api.getEstoqueEfetivoKg(itemTabelaAuditada), 255.6);
+  });
+  it('prego (1 kg fixo): estoque em kg', () => {
+    assert.equal(api.getEstoqueEfetivoKg(prego), 250);
+  });
+  it('tinta (unidade): retorna null (estoque não é em kg)', () => {
+    assert.equal(api.getEstoqueEfetivoKg(tinta), null);
+  });
+  it('item em kg sem peso unitário conhecido: retorna null', () => {
+    const p = { Código: 900030, Produto: 'SUCATA PRENSADA', Grupo: 'SUCATA', Unidade: 'KG', Estoque: 100 };
+    assert.equal(api.getEstoqueEfetivoKg(p), null);
+  });
+});
+
+describe('getSaidaReferencia', () => {
+  it('vergalhão: referência é o peso em kg', () => {
+    assert.equal(api.getSaidaReferencia(vergalhao), 1200);
+  });
+  it('tubo industrial: referência é o peso em kg', () => {
+    assert.equal(api.getSaidaReferencia(tuboIndustrial), 850);
+  });
+  it('tinta (unidade): referência é a quantidade', () => {
+    assert.equal(api.getSaidaReferencia(tinta), 10);
+  });
+  it('item da tabela: referência é o peso em kg', () => {
+    assert.equal(api.getSaidaReferencia(itemTabelaAuditada), 127.8);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Dias úteis e feriados
+// Convenção do painel: domingo = 0, sábado = 0,5, feriado = 0, dia útil = 1.
+// ---------------------------------------------------------------------------
+describe('getEasterDate / getFeriadosBrasil', () => {
+  it('Páscoa 2026 cai em 05/04', () => {
+    assert.equal(api.formatDateISO(api.getEasterDate(2026)), '2026-04-05');
+  });
+  it('Páscoa 2025 cai em 20/04', () => {
+    assert.equal(api.formatDateISO(api.getEasterDate(2025)), '2025-04-20');
+  });
+  it('Páscoa 2024 cai em 31/03', () => {
+    assert.equal(api.formatDateISO(api.getEasterDate(2024)), '2024-03-31');
+  });
+  it('feriados fixos de 2026 estão no conjunto', () => {
+    const feriados = api.getFeriadosBrasil(2026);
+    for (const d of ['2026-01-01', '2026-04-21', '2026-05-01', '2026-09-07',
+      '2026-10-12', '2026-11-02', '2026-11-15', '2026-11-20', '2026-12-25']) {
+      assert.ok(feriados.has(d), d);
+    }
+  });
+  it('feriados móveis de 2026: Carnaval 16-17/02, Sexta-feira Santa 03/04, Corpus Christi 04/06', () => {
+    const feriados = api.getFeriadosBrasil(2026);
+    for (const d of ['2026-02-16', '2026-02-17', '2026-04-03', '2026-06-04']) {
+      assert.ok(feriados.has(d), d);
+    }
+  });
+  it('total de 13 feriados em 2026 (9 fixos + 4 móveis)', () => {
+    assert.equal(api.getFeriadosBrasil(2026).size, 13);
+  });
+});
+
+describe('calcularDiasUteisEntreDatas', () => {
+  const casos = [
+    // [início, fim, esperado, descrição]
+    ['2026-01-05', '2026-01-05', 1, 'segunda-feira comum vale 1'],
+    ['2026-01-03', '2026-01-03', 0.5, 'sábado vale 0,5'],
+    ['2026-01-04', '2026-01-04', 0, 'domingo vale 0'],
+    ['2026-01-01', '2026-01-01', 0, 'feriado (Confraternização) vale 0'],
+    ['2026-01-01', '2026-01-05', 2.5, '01 a 05/01/2026: feriado + sex + sáb(0,5) + dom + seg'],
+    ['2026-02-16', '2026-02-18', 1, 'Carnaval seg/ter = 0, quarta = 1'],
+    ['2026-04-03', '2026-04-03', 0, 'Sexta-feira Santa vale 0'],
+    ['2026-06-04', '2026-06-04', 0, 'Corpus Christi vale 0'],
+    ['2026-12-25', '2026-12-25', 0, 'Natal vale 0'],
+    ['2026-01-05', '2026-01-09', 5, 'semana útil cheia seg-sex = 5'],
+    ['2026-01-05', '2026-01-11', 5.5, 'semana cheia + sábado(0,5) + domingo(0) = 5,5'],
+    ['', '', 13.5, 'datas vazias retornam o padrão 13,5'],
+    [null, '2026-01-05', 13.5, 'data inicial vazia retorna o padrão 13,5'],
+    ['2026-01-10', '2026-01-05', 0, 'período invertido retorna 0'],
+    ['abc', 'def', 0, 'datas inválidas retornam 0'],
+  ];
+  for (const [ini, fim, esperado, descricao] of casos) {
+    it(`${descricao} (${ini} a ${fim} -> ${esperado})`, () => {
+      assert.equal(api.calcularDiasUteisEntreDatas(ini, fim), esperado);
+    });
+  }
+
+  it('SUSPEITO: mês 13 não é rejeitado — "2026-13-01" transborda para jan/2027 no Date', () => {
+    // 2027-01-01 é feriado (0) e 2027-01-02 é sábado (0,5).
+    assert.equal(api.calcularDiasUteisEntreDatas('2026-13-01', '2026-13-02'), 0.5);
+  });
+});
