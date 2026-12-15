@@ -2476,6 +2476,8 @@
     // e demais locais ficam fora. Item sem local (dado antigo ou só giro)
     // continua entrando para a lista não esvaziar.
     function itemLocalPermitidoBaixoGiro(item) {
+      // Sucata fica fora mesmo quando está fisicamente no Galpão.
+      if (normalizeText(item && item.Grupo) === 'SUCATA') return false;
       const local = normalizeText(item && item.Local);
       if (!local) return true;
       return local === 'ACESSORIOS' || local === 'GALPAO';

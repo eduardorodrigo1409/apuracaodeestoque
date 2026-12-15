@@ -915,6 +915,10 @@ describe('itemLocalPermitidoBaixoGiro', () => {
     assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'SUCATA' }), false);
   });
 
+  it('sucata fica fora mesmo no galpão', () => {
+    assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: 'GALPÃO', Grupo: 'SUCATA' }), false);
+  });
+
   it('item sem local continua entrando (dado antigo ou só giro)', () => {
     assert.equal(api.itemLocalPermitidoBaixoGiro({}), true);
     assert.equal(api.itemLocalPermitidoBaixoGiro({ Local: '' }), true);
