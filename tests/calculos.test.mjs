@@ -227,7 +227,8 @@ describe('parseNumericValue', () => {
     ['(R$ 500,00)', -500, 'negativo entre parênteses com R$'],
     ['1.234', 1234, 'ponto com 3 casas = milhar (1.234 -> 1234)'],
     ['12.345', 12345, 'ponto com 3 casas e 2 dígitos antes = milhar'],
-    ['1,234', 1234, 'vírgula com 3 casas = milhar US (1,234 -> 1234)'],
+    ['1,234', 1.234, 'vírgula sozinha é decimal BR (1,234 -> 1.234)'],
+    ['10,25%', 10.25, 'percentual: % é removido e vírgula é decimal'],
     ['0,500', 0.5, '0,500 é decimal (parte inteira zero não vira milhar)'],
     ['1234.567', 1234.567, '4 dígitos antes do ponto = decimal, não milhar'],
     ['1.234.567', 1234567, 'dois pontos = milhares'],
@@ -243,12 +244,12 @@ describe('parseNumericValue', () => {
     assert.equal(api.parseNumericValue('5-'), -5);
   });
 
-  it('SUSPEITO: "1,2345" (4 casas após a vírgula) é decimal 1.2345, mas "1,234" é milhar', () => {
+  it('"1,2345" (4 casas após a vírgula) é decimal 1.2345', () => {
     assert.equal(api.parseNumericValue('1,2345'), 1.2345);
   });
 
-  it('SUSPEITO: "10,25%" vira 1025 — o % conta como 3ª casa após a vírgula e ela é tratada como milhar', () => {
-    assert.equal(api.parseNumericValue('10,25%'), 1025);
+  it('"10,25%" é lido como 10.25 (percentual não explode)', () => {
+    assert.equal(api.parseNumericValue('10,25%'), 10.25);
   });
 });
 
