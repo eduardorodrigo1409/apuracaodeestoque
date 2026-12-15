@@ -2424,6 +2424,51 @@
       }
     }
 
+    // Regras de local definidas pelo Edu (15/12/2026):
+    // 1) Item com linha em ACESSÓRIOS: vale só Acessórios, ignora o Galpão.
+    // 2) Bobina em SEMI ACABADO EM BOBINA + GALPÃO: mantém separado, sem somar
+    //    (vendas ficam no item do Galpão; o semi acabado entra só com estoque).
+    // 3) Item zerado nos dois locais e sem vendas: desconsidera.
+    function aplicarRegrasLocaisEstoque(lista) {
+      const resultado = [];
+      (lista || []).forEach(item => {
+        const locais = item._estoquePorLocal || {};
+        const temAcessorios = locais['ACESSORIOS'] !== undefined;
+        const temGalpao = locais['GALPAO'] !== undefined;
+        const temSemiAcabado = locais['SEMI ACABADO EM BOBINA'] !== undefined;
+        let atual = { ...item };
+
+        if (temAcessorios && temGalpao) {
+          atual.Estoque = locais['ACESSORIOS'].estoque;
+          atual.ValorEstoque = locais['ACESSORIOS'].valor;
+          atual.Local = 'ACESSÓRIOS';
+        }
+
+        if (temSemiAcabado && temGalpao) {
+          const semi = {
+            ...item,
+            Produto: item.Produto + ' (SEMI ACABADO)',
+            Local: 'SEMI ACABADO EM BOBINA',
+            Estoque: locais['SEMI ACABADO EM BOBINA'].estoque,
+            ValorEstoque: locais['SEMI ACABADO EM BOBINA'].valor,
+            Faturamento: 0, Quantidade: 0, 'Peso (kg)': 0,
+            ValorCompra: 0, QtdCompra: 0, PesoCompra: 0, QtdDevolucao: 0
+          };
+          atual = {
+            ...atual,
+            Local: 'GALPÃO',
+            Estoque: locais['GALPAO'].estoque,
+            ValorEstoque: locais['GALPAO'].valor
+          };
+          if ((semi.Estoque || 0) !== 0) resultado.push(semi);
+        }
+
+        const zerado = (atual.Estoque || 0) === 0 && (atual.Faturamento || 0) === 0 && (atual.Quantidade || 0) === 0;
+        if (!zerado) resultado.push(atual);
+      });
+      return resultado;
+    }
+
     async function salvarHistoricoNoFirebase(payload) {
       try {
         atualizarStatusFirebase('Salvando histórico na nuvem...', 'amber');
@@ -4043,6 +4088,8 @@
               const cmvUnit = colCMV !== -1 ? parseNumericValue(row[colCMV]) : 0;
               const valEst = colValorEstoque !== -1 ? parseNumericValue(row[colValorEstoque]) : 0;
 
+              const localEstoque = (colLocal !== -1 && colEstoque !== -1)
+                ? normalizeText(row[colLocal]) : '';
               const key = cod > 0 ? `COD_${cod}` : lowerNome;
               totalLinhasLidas++;
               // Repetição na mesma aba é duplicidade; entre abas/arquivos é a
@@ -4068,7 +4115,8 @@
                   CustoPosicao: custo,
                   CustoVenda: custoVenda || cmvUnit,
                   CMVUnit: cmvUnit || custoVenda,
-                  ValorEstoque: valEst
+                  ValorEstoque: valEst,
+                  _estoquePorLocal: localEstoque ? { [localEstoque]: { estoque: est, valor: valEst } } : {}
                 };
               } else {
                 const estAnterior = itemMap[key].Estoque || 0;
@@ -4097,12 +4145,19 @@
                   }
                 }
                 if (colValorEstoque !== -1) itemMap[key].ValorEstoque += valEst;
+                if (localEstoque) {
+                  if (!itemMap[key]._estoquePorLocal) itemMap[key]._estoquePorLocal = {};
+                  const regLocal = itemMap[key]._estoquePorLocal[localEstoque] || { estoque: 0, valor: 0 };
+                  regLocal.estoque += est;
+                  regLocal.valor += valEst;
+                  itemMap[key]._estoquePorLocal[localEstoque] = regLocal;
+                }
               }
             });
           }
         }
 
-        const listaFinal = Object.values(itemMap);
+        const listaFinal = aplicarRegrasLocaisEstoque(Object.values(itemMap));
         if (listaFinal.length === 0 || totalLinhasLidas === 0) {
           mostrarAvisoSistema('Nenhuma linha válida foi identificada nas planilhas selecionadas.', 'Sem Dados Válidos');
           return;

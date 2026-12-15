@@ -187,6 +187,7 @@ const FUNCOES = [
   'montarRegistroImportacao',
   'resumirEstoqueCritico',
   'compararListasProdutos',
+  'aplicarRegrasLocaisEstoque',
 ];
 
 const codigoExtraido = [
@@ -817,5 +818,46 @@ describe('compararListasProdutos', () => {
     const lista = [{ Código: 1, Produto: 'A', CustoPosicao: 100 }];
     const r = api.compararListasProdutos(lista, lista);
     assert.equal(r.entraram.length + r.sairam.length + r.custoMudou.length, 0);
+  });
+});
+
+
+describe('aplicarRegrasLocaisEstoque', () => {
+  it('item de Acessórios ignora a linha do Galpão', () => {
+    const r = api.aplicarRegrasLocaisEstoque([{
+      Código: 1425, Produto: 'PREGO', Estoque: 951, ValorEstoque: 8801, Faturamento: 100, Quantidade: 10,
+      _estoquePorLocal: { ACESSORIOS: { estoque: 1034, valor: 9547 }, GALPAO: { estoque: -83, valor: -746 } },
+    }]);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].Estoque, 1034);
+    assert.equal(r[0].Local, 'ACESSÓRIOS');
+  });
+
+  it('bobina semi acabado + galpão fica separada, vendas no galpão', () => {
+    const r = api.aplicarRegrasLocaisEstoque([{
+      Código: 1994, Produto: 'BOBINA CA-60 - 5,0mm', Estoque: 929, ValorEstoque: 4984, Faturamento: 1933, Quantidade: 273,
+      _estoquePorLocal: { 'SEMI ACABADO EM BOBINA': { estoque: 155, valor: 716 }, GALPAO: { estoque: 774, valor: 4269 } },
+    }]);
+    assert.equal(r.length, 2);
+    const semi = r.find(i => i.Local === 'SEMI ACABADO EM BOBINA');
+    const galpao = r.find(i => i.Local === 'GALPÃO');
+    assert.equal(semi.Estoque, 155);
+    assert.equal(semi.Faturamento, 0);
+    assert.equal(galpao.Estoque, 774);
+    assert.equal(galpao.Faturamento, 1933);
+  });
+
+  it('zerado nos dois locais e sem vendas é desconsiderado', () => {
+    const r = api.aplicarRegrasLocaisEstoque([{
+      Código: 1954, Produto: 'VERGALHAO ROLO', Estoque: 0, ValorEstoque: 0, Faturamento: 0, Quantidade: 0,
+      _estoquePorLocal: { 'MATERIA-PRIMA': { estoque: 0, valor: 0 }, GALPAO: { estoque: 0, valor: 0 } },
+    }]);
+    assert.equal(r.length, 0);
+  });
+
+  it('item comum sem locais passa intacto', () => {
+    const r = api.aplicarRegrasLocaisEstoque([{ Código: 1, Produto: 'X', Estoque: 5, Faturamento: 10, Quantidade: 1 }]);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].Estoque, 5);
   });
 });
