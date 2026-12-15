@@ -3949,6 +3949,60 @@
       return { alertas, resumo, semCodigo: semCodigo.length, semPeso: semPeso.length };
     }
 
+    // Detecta as colunas de uma linha de cabeçalho das planilhas do Sankhya.
+    // Prioridades: a primeira coluna válida vence e colunas de %/devolução não
+    // roubam o lugar das colunas principais (ex.: "Peso Liq. Dev. Vendas" não
+    // pode virar faturamento nem peso de vendas).
+    function detectarColunasPlanilha(row) {
+      const col = {
+        colCod: -1, colProd: -1, colGrupo: -1, colFat: -1, colQtd: -1, colCompraVal: -1,
+        colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colCusto: -1,
+        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1
+      };
+      (row || []).forEach((cell, c) => {
+        const val = normalizeText(cell).toLowerCase();
+        if (!val || val.includes('%')) return;
+
+        if ((val.includes('produto') || val.includes('prod')) && val.includes('cod')) { if (col.colCod === -1) col.colCod = c; }
+        else if (['codigo', 'cod', 'cod.produto', 'codprod'].includes(val) && col.colCod === -1) col.colCod = c;
+
+        if ((val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material') && col.colProd === -1) col.colProd = c;
+        if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod') && col.colGrupo === -1) col.colGrupo = c;
+
+        const ehDev = val.includes('dev');
+        if ((val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) && !ehDev) {
+          if (col.colCompraVal === -1) col.colCompraVal = c;
+        } else if ((val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) && !ehDev) {
+          if (col.colCompraQtd === -1) col.colCompraQtd = c;
+        } else if (val.includes('qtd. neg. dev') && val.includes('venda')) {
+          if (col.colDevQtd === -1) col.colDevQtd = c;
+        } else if ((val.includes('vlr. vendas') || val.includes('vlr vendas') || val.includes('valor vendas') || val.includes('faturam') || val === 'valor') && !ehDev && !val.includes('peso')) {
+          if (col.colFat === -1) col.colFat = c;
+        }
+
+        if ((val === 'quantidade' || val.includes('qtd') || val.includes('qtde')) && !val.includes('compra') && !ehDev && col.colQtd === -1) col.colQtd = c;
+
+        if (val.includes('peso unit') || val.includes('peso_unit') || val.includes('pesounit') || val.includes('peso medio') || val.includes('peso med')) {
+          if (col.colPesoUnit === -1) col.colPesoUnit = c;
+        } else if ((val.includes('peso liq. compras') || val.includes('peso liq compras')) && !ehDev) {
+          if (col.colPesoCompra === -1) col.colPesoCompra = c;
+        } else if ((val.includes('peso liq. vendas') || val.includes('peso liq vendas') || val === 'peso (kg)' || val === 'peso') && !ehDev) {
+          if (col.colPeso === -1) col.colPeso = c;
+        }
+
+        if ((val === 'local' || val.includes('descr. local')) && !val.includes('cod') && col.colLocal === -1) col.colLocal = c;
+
+        if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) col.colEstoque = c;
+        else if ((val === 'estoque' || val === 'saldo' || val === 'estoque atual') && col.colEstoque === -1) col.colEstoque = c;
+
+        if ((val === 'cmv' || val.includes('custo mercadoria')) && col.colCMV === -1) col.colCMV = c;
+        if ((val.includes('custo medio') || val.includes('custo med')) && col.colCustoVenda === -1) col.colCustoVenda = c;
+        if (val.includes('custo') && !val.includes('data') && !val.includes('medio') && !val.includes('med') && col.colCusto === -1) col.colCusto = c;
+        if (val.includes('valor') && val.includes('estoque') && col.colValorEstoque === -1) col.colValorEstoque = c;
+      });
+      return col;
+    }
+
     // Não mescla saldos ou vendas residuais de uploads anteriores quando um novo conjunto
     // de planilhas é importado; constrói o mapa do zero a partir dos arquivos enviados.
     async function handleFileUpload(event) {
@@ -3986,42 +4040,10 @@
             for (let r = 0; r < Math.min(40, rawRows.length); r++) {
               const row = rawRows[r];
               if (!row) continue;
-
-              row.forEach((cell, c) => {
-                const val = normalizeText(cell).toLowerCase();
-                if (!val) return;
-
-                if ((val.includes('produto') || val.includes('prod')) && (val.includes('cod'))) colCod = c;
-                else if ((val === 'codigo' || val === 'cod' || val === 'cod.produto' || val === 'codprod') && colCod === -1) colCod = c;
-
-                if (val.includes('descri') || val === 'produto' || val === 'descr. produto' || val === 'material') colProd = c;
-                if ((val.includes('grupo') || val.includes('categor') || val.includes('familia')) && !val.includes('cod')) colGrupo = c;
-                if (val.includes('vlr. compras') || val.includes('vlr compras') || val.includes('valor compras') || val.includes('vl. compras')) {
-                  if (colCompraVal === -1) colCompraVal = c;
-                } else if (val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) {
-                  if (colCompraQtd === -1) colCompraQtd = c;
-                } else if (val.includes('qtd. neg. dev') || val.includes('qtd dev') || val.includes('dev. vendas') || val.includes('devoluc')) {
-                  if (colDevQtd === -1) colDevQtd = c;
-                } else if (val.includes('vlr. vendas') || val.includes('vlr vendas') || val.includes('valor vendas') || val.includes('faturam') || val.includes('venda') || val.includes('receit') || val.includes('total r$') || val.includes('vlr') || val === 'valor') {
-                  colFat = c;
-                }
-                if (val === 'quantidade' || val.includes('qtd') || val.includes('qtde')) {
-                  if (!val.includes('compra') && !val.includes('dev') && colQtd === -1) colQtd = c;
-                }
-                if (val.includes('peso unit') || val.includes('peso_unit') || val.includes('pesounit') || val.includes('peso medio') || val.includes('peso med')) colPesoUnit = c;
-                else if (val.includes('peso liq. compras') || val.includes('peso liq compras') || (val.includes('peso') && val.includes('compra'))) colPesoCompra = c;
-                else if (val.includes('peso liq') || val.includes('peso')) colPeso = c;
-                if ((val === 'local' || val.includes('descr. local')) && !val.includes('cod')) colLocal = c;
-
-                if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) colEstoque = c;
-                else if ((val === 'estoque' || val === 'saldo' || val === 'estoque atual') && colEstoque === -1) colEstoque = c;
-
-                if (val === 'cmv' || val.includes('custo mercadoria')) colCMV = c;
-                if (val.includes('custo medio') || val.includes('custo med')) colCustoVenda = c;
-                if (val.includes('custo') && !val.includes('data') && !val.includes('medio') && !val.includes('med')) colCusto = c;
-                if (val.includes('valor') && val.includes('estoque')) colValorEstoque = c;
-              });
-
+              const col = detectarColunasPlanilha(row);
+              ({ colCod, colProd, colGrupo, colFat, colQtd, colCompraVal, colPeso, colPesoCompra,
+                 colPesoUnit, colEstoque, colCusto, colCustoVenda, colCMV, colValorEstoque,
+                 colLocal, colCompraQtd, colDevQtd } = col);
               if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;

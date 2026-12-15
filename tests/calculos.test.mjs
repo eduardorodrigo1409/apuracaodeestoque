@@ -188,6 +188,7 @@ const FUNCOES = [
   'resumirEstoqueCritico',
   'compararListasProdutos',
   'aplicarRegrasLocaisEstoque',
+  'detectarColunasPlanilha',
 ];
 
 const codigoExtraido = [
@@ -859,5 +860,46 @@ describe('aplicarRegrasLocaisEstoque', () => {
     const r = api.aplicarRegrasLocaisEstoque([{ Código: 1, Produto: 'X', Estoque: 5, Faturamento: 10, Quantidade: 1 }]);
     assert.equal(r.length, 1);
     assert.equal(r[0].Estoque, 5);
+  });
+});
+
+
+describe('detectarColunasPlanilha', () => {
+  it('giro de produtos: colunas de devolução e % não roubam as principais', () => {
+    const header = ['Código','Descrição','Vlr. Compras','% Total Compras','Qtd. Neg. Compras','Vlr. Dev. Compras','% Total Dev. Compras','Qtd. Neg. Dev. Compras','Vlr. Vendas','% Total Vendas','Qtd. Neg. Vendas','Vlr. Dev. Vendas','% Total Dev. Vendas','Qtd. Neg. Dev. Vendas','Qtd. Clientes Atendidos','% Clientes Atendidos','Peso Liq. Compras','Peso Liq. Vendas','Peso Liq. Dev. Compras','Peso Liq. Dev. Vendas'];
+    const col = api.detectarColunasPlanilha(header);
+    assert.equal(header[col.colCod], 'Código');
+    assert.equal(header[col.colProd], 'Descrição');
+    assert.equal(header[col.colCompraVal], 'Vlr. Compras');
+    assert.equal(header[col.colCompraQtd], 'Qtd. Neg. Compras');
+    assert.equal(header[col.colFat], 'Vlr. Vendas');
+    assert.equal(header[col.colQtd], 'Qtd. Neg. Vendas');
+    assert.equal(header[col.colDevQtd], 'Qtd. Neg. Dev. Vendas');
+    assert.equal(header[col.colPesoCompra], 'Peso Liq. Compras');
+    assert.equal(header[col.colPeso], 'Peso Liq. Vendas');
+  });
+
+  it('estoque: disponível vence estoque e custo da posição é detectado', () => {
+    const header = ['Empresa cód.','Empresa','Local cód.','Local','Produto cód.','Descrição','Grupo cód.','Grupo','Unidade','Estoque','Reservado','Disponível','Custo da posição','Data custo','Valor estoque'];
+    const col = api.detectarColunasPlanilha(header);
+    assert.equal(header[col.colCod], 'Produto cód.');
+    assert.equal(header[col.colProd], 'Descrição');
+    assert.equal(header[col.colGrupo], 'Grupo');
+    assert.equal(header[col.colLocal], 'Local');
+    assert.equal(header[col.colEstoque], 'Disponível');
+    assert.equal(header[col.colCusto], 'Custo da posição');
+    assert.equal(header[col.colValorEstoque], 'Valor estoque');
+  });
+
+  it('ranking de vendas: faturamento, quantidade, peso, CMV e custo médio', () => {
+    const header = ['Posição','Código','Produto','Grupo','Faturamento','Quantidade','Peso (kg)','CMV','Custo médio'];
+    const col = api.detectarColunasPlanilha(header);
+    assert.equal(header[col.colCod], 'Código');
+    assert.equal(header[col.colProd], 'Produto');
+    assert.equal(header[col.colFat], 'Faturamento');
+    assert.equal(header[col.colQtd], 'Quantidade');
+    assert.equal(header[col.colPeso], 'Peso (kg)');
+    assert.equal(header[col.colCMV], 'CMV');
+    assert.equal(header[col.colCustoVenda], 'Custo médio');
   });
 });
