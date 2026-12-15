@@ -153,6 +153,7 @@ const DECLARACOES = [
   'PESOS_UNITARIOS_POR_CODIGO',
   'CODIGOS_BOBINA_GALV_UN',
   'pesosUnitariosCustom',
+  'DOCUMENTOS_BACKUP',
 ];
 
 const FUNCOES = [
@@ -181,6 +182,7 @@ const FUNCOES = [
   'calcularDiasUteisEntreDatas',
   'parseNumericValue',
   'avaliarImportacaoPlanilhas',
+  'validarArquivoBackup',
 ];
 
 const codigoExtraido = [
@@ -712,5 +714,28 @@ describe('avaliarImportacaoPlanilhas', () => {
     assert.equal(r.semPeso, 7);
     assert.match(r.alertas.join('\n'), /e mais 2/);
     assert.doesNotMatch(r.alertas.join('\n'), /SEM PESO 5/);
+  });
+});
+
+
+describe('validarArquivoBackup', () => {
+  it('aceita backup válido e lista os documentos presentes', () => {
+    const r = api.validarArquivoBackup({
+      origem: 'apuracaodeestoque', versaoFormato: 1,
+      documentos: { operacao_atual: { products: [] }, historico_consolidado: { resumo: [] } },
+    });
+    assert.equal(r.ok, true);
+    assert.equal(r.documentos.join(','), 'operacao_atual,historico_consolidado');
+  });
+
+  it('recusa arquivo que não é backup do painel', () => {
+    assert.equal(api.validarArquivoBackup({ foo: 1 }).ok, false);
+    assert.equal(api.validarArquivoBackup(null).ok, false);
+    assert.equal(api.validarArquivoBackup('texto').ok, false);
+  });
+
+  it('recusa backup sem nenhum documento conhecido', () => {
+    const r = api.validarArquivoBackup({ origem: 'apuracaodeestoque', documentos: { outro: {} } });
+    assert.equal(r.ok, false);
   });
 });

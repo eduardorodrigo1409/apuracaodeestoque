@@ -242,6 +242,17 @@
             <span>PDF Compras</span>
           </button>
 
+          <!-- BOTÕES EXPORTAR / RESTAURAR BACKUP -->
+          <button type="button" onclick="exportarBackupArquivo()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg" title="Baixa um arquivo JSON com todos os dados do painel">
+            <i class="fa-solid fa-download text-sm"></i>
+            <span>Exportar Backup</span>
+          </button>
+          <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Restaura os dados a partir de um arquivo de backup JSON">
+            <i class="fa-solid fa-upload text-sm"></i>
+            <span>Restaurar Backup</span>
+            <input type="file" id="backupFileInput" accept=".json,application/json" class="hidden" onchange="restaurarBackupArquivo(event)">
+          </label>
+
           <button type="button" onclick="toggleFullscreen()" class="hidden xl:flex p-2 text-brand-muted hover:text-white rounded-lg bg-brand-card border border-brand-border" title="Tela Cheia">
             <i class="fa-solid fa-expand text-xs"></i>
           </button>
@@ -2179,6 +2190,84 @@
           db.collection('dashboard_superaco').doc(`${nomeDoc}_backup_${dataISODeDiasAtras(dias)}`)
             .delete().catch(() => {});
         }
+      }
+    }
+
+    const DOCUMENTOS_BACKUP = ['operacao_atual', 'historico_consolidado', 'pesos_unitarios_custom'];
+
+    function validarArquivoBackup(obj) {
+      if (!obj || typeof obj !== 'object') return { ok: false, erro: 'O arquivo não contém um backup válido.' };
+      if (obj.origem !== 'apuracaodeestoque' || !obj.documentos || typeof obj.documentos !== 'object') {
+        return { ok: false, erro: 'Este arquivo não é um backup do painel (formato não reconhecido).' };
+      }
+      const presentes = DOCUMENTOS_BACKUP.filter(nome => obj.documentos[nome] && typeof obj.documentos[nome] === 'object');
+      if (presentes.length === 0) return { ok: false, erro: 'O backup não contém nenhum documento do painel.' };
+      return { ok: true, documentos: presentes };
+    }
+
+    async function exportarBackupArquivo() {
+      try {
+        const documentos = {};
+        const faltando = [];
+        for (const nome of DOCUMENTOS_BACKUP) {
+          const doc = await db.collection('dashboard_superaco').doc(nome).get();
+          if (doc.exists) documentos[nome] = doc.data();
+          else faltando.push(nome);
+        }
+        const backup = {
+          origem: 'apuracaodeestoque',
+          versaoFormato: 1,
+          exportadoEm: new Date().toISOString(),
+          documentos
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `backup-apuracaodeestoque-${dataISODeDiasAtras(0)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        if (faltando.length > 0) {
+          mostrarAvisoSistema('Backup exportado, mas estes documentos ainda não existem na nuvem e ficaram de fora: ' + faltando.join(', ') + '.', 'Exportar Backup');
+        }
+      } catch (err) {
+        console.error('Erro ao exportar backup:', err);
+        mostrarAvisoSistema('Não foi possível exportar o backup. Detalhe: ' + err.message, 'Exportar Backup');
+      }
+    }
+
+    async function restaurarBackupArquivo(event) {
+      const inputEl = event.target;
+      const file = inputEl.files && inputEl.files[0];
+      inputEl.value = '';
+      if (!file) return;
+      try {
+        const obj = JSON.parse(await file.text());
+        const validacao = validarArquivoBackup(obj);
+        if (!validacao.ok) {
+          mostrarAvisoSistema(validacao.erro, 'Restaurar Backup');
+          return;
+        }
+        const linhas = [
+          'Backup exportado em: ' + (obj.exportadoEm ? new Date(obj.exportadoEm).toLocaleString('pt-BR') : 'data desconhecida'),
+          'Documentos que serão restaurados: ' + validacao.documentos.join(', ')
+        ];
+        const op = obj.documentos.operacao_atual;
+        if (op && Array.isArray(op.products)) linhas.push('Produtos na operação atual: ' + op.products.length);
+        const hist = obj.documentos.historico_consolidado;
+        if (hist && Array.isArray(hist.resumo)) linhas.push('Meses no histórico: ' + hist.resumo.length);
+        linhas.push('', 'Os dados atuais serão substituídos. Antes disso, uma cópia do estado atual é salva automaticamente nos documentos de backup.');
+        const confirmar = await mostrarConfirmacaoSistema(linhas.join('\n'), 'Restaurar Backup', 'Restaurar', 'Cancelar');
+        if (!confirmar) return;
+        for (const nome of validacao.documentos) {
+          await salvarBackupDocumento(nome);
+          await db.collection('dashboard_superaco').doc(nome).set(obj.documentos[nome]);
+        }
+        await carregarDadosDoFirebase();
+        mostrarAvisoSistema('Backup restaurado com sucesso.', 'Restaurar Backup');
+      } catch (err) {
+        console.error('Erro ao restaurar backup:', err);
+        mostrarAvisoSistema('Não foi possível restaurar o backup. Detalhe: ' + err.message, 'Restaurar Backup');
       }
     }
 
