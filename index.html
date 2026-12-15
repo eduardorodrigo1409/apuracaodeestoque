@@ -2078,6 +2078,30 @@
     // =========================================================================
     // SINCRONIZAÇÃO COM FIREBASE FIRESTORE (SALVAR E CARREGAR)
     // =========================================================================
+    const LIMITE_DOC_FIRESTORE_BYTES = 1048576; // ~1 MiB por documento
+    window.tamanhosFirestore = {};
+    const avisosTamanhoExibidos = new Set();
+
+    function registrarTamanhoDocumento(nomeDoc, dados) {
+      try {
+        const bytes = new Blob([JSON.stringify(dados)]).size;
+        const kb = bytes / 1024;
+        const percentual = (bytes / LIMITE_DOC_FIRESTORE_BYTES) * 100;
+        window.tamanhosFirestore[nomeDoc] = { kb: Math.round(kb * 10) / 10, percentual: Math.round(percentual * 10) / 10 };
+        console.info(`[Firestore] ${nomeDoc}: ${kb.toFixed(1)} KB (${percentual.toFixed(1)}% do limite de ~1 MiB)`);
+        const badge = document.getElementById('firebase-status-badge');
+        if (badge) {
+          badge.title = Object.entries(window.tamanhosFirestore)
+            .map(([nome, t]) => `${nome}: ${t.kb} KB (${t.percentual}% do limite)`)
+            .join('\n');
+        }
+        if (percentual >= 85 && !avisosTamanhoExibidos.has(nomeDoc)) {
+          avisosTamanhoExibidos.add(nomeDoc);
+          mostrarAvisoSistema(`O documento ${nomeDoc} está com ${kb.toFixed(0)} KB (${percentual.toFixed(0)}% do limite de ~1 MiB do Firestore). Vale planejar a divisão dos dados antes de atingir o limite.`, 'Aviso de tamanho');
+        }
+      } catch (e) { /* medição é só diagnóstico */ }
+    }
+
     async function salvarBackupDocumento(nomeDoc) {
       const atual = await db.collection('dashboard_superaco').doc(nomeDoc).get();
       if (atual.exists) {
@@ -2097,6 +2121,7 @@
           produtosMes: payload.produtosMes || []
         };
         await salvarBackupDocumento('historico_consolidado');
+        registrarTamanhoDocumento('historico_consolidado', cleanPayload);
         await db.collection('dashboard_superaco').doc('historico_consolidado').set(cleanPayload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
       } catch (err) {
@@ -2118,6 +2143,7 @@
           products: allUploadedProducts
         };
         await salvarBackupDocumento('operacao_atual');
+        registrarTamanhoDocumento('operacao_atual', payload);
         await db.collection('dashboard_superaco').doc('operacao_atual').set(payload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
       } catch (err) {
@@ -2140,6 +2166,7 @@
         const docHist = await db.collection('dashboard_superaco').doc('historico_consolidado').get();
         if (docHist.exists) {
           const data = docHist.data();
+          registrarTamanhoDocumento('historico_consolidado', data);
           historicoData = {
             updatedAt: data.updatedAt || null,
             resumo: data.resumo || [],
@@ -2155,6 +2182,7 @@
         const docOp = await db.collection('dashboard_superaco').doc('operacao_atual').get();
         if (docOp.exists) {
           const opData = docOp.data();
+          registrarTamanhoDocumento('operacao_atual', opData);
           if (opData.dataInicial) document.getElementById('dataInicialInput').value = opData.dataInicial;
           if (opData.dataFinal) document.getElementById('dataFinalInput').value = opData.dataFinal;
           if (typeof opData.incluirSucataBobina === 'boolean') {
