@@ -2110,13 +2110,28 @@
       } catch (e) { /* medição é só diagnóstico */ }
     }
 
+    function dataISODeDiasAtras(dias) {
+      const d = new Date();
+      d.setDate(d.getDate() - dias);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
     async function salvarBackupDocumento(nomeDoc) {
       const atual = await db.collection('dashboard_superaco').doc(nomeDoc).get();
       if (atual.exists) {
-        await db.collection('dashboard_superaco').doc(nomeDoc + '_backup').set({
+        const copia = {
           backupAt: new Date().toISOString(),
           dados: atual.data()
-        });
+        };
+        await db.collection('dashboard_superaco').doc(nomeDoc + '_backup').set(copia);
+        // Versão datada do dia: mantém os últimos 7 dias de backup
+        await db.collection('dashboard_superaco').doc(`${nomeDoc}_backup_${dataISODeDiasAtras(0)}`).set(copia);
+        // Limpeza das versões com mais de 7 dias (sem bloquear o salvamento)
+        for (let dias = 8; dias <= 14; dias++) {
+          db.collection('dashboard_superaco').doc(`${nomeDoc}_backup_${dataISODeDiasAtras(dias)}`)
+            .delete().catch(() => {});
+        }
       }
     }
 

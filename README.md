@@ -17,7 +17,9 @@ exportadas do Sankhya. Publicado em:
   - `historico_consolidado` — resumo e produtos por mês fechado
   - `pesos_unitarios_custom` — pesos unitários ajustados manualmente
   - `operacao_atual_backup` e `historico_consolidado_backup` — cópia da
-    versão anterior, gravada automaticamente antes de cada sobrescrita
+    versão anterior, gravada automaticamente antes de cada sobrescrita;
+    além dela, uma versão datada por dia
+    (`<documento>_backup_AAAA-MM-DD`), mantendo os últimos 7 dias
 - **Tamanho dos documentos:** o painel mede cada documento ao carregar/salvar
   (passe o mouse sobre o selo "Firebase Sincronizado" para ver) e avisa em
   tela se passar de 85% do limite de ~1 MiB por documento do Firestore.
