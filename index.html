@@ -4851,7 +4851,7 @@
       renderMenoresGruposRows();
 
       baixoGiroProdutosList = [...rawProducts]
-        .filter(p => (p.Faturamento > 0 || p.Estoque > 0) && !isMateriaPrimaItem(p.Código, p.Produto, p.Grupo))
+        .filter(p => (p.Faturamento > 0 || p.Estoque > 0) && !isMateriaPrimaItem(p.Código, p.Produto, p.Grupo) && itemLocalPermitidoBaixoGiro(p))
         .sort((a, b) => a.Faturamento - b.Faturamento)
         .slice(0, 20);
       renderMenoresProdutosRows();
