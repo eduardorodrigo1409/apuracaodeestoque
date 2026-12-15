@@ -197,6 +197,9 @@
                 <span id="firebase-status-badge" class="bg-amber-500/20 text-amber-300 text-[10px] px-2 py-0.5 rounded-full border border-amber-500/30 font-semibold flex items-center gap-1">
                   <i class="fa-solid fa-cloud"></i> Conectando Firebase...
                 </span>
+                <button type="button" onclick="sairDoPainel()" title="Sair da conta" class="bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 text-[10px] px-2 py-0.5 rounded-full border border-indigo-500/30 font-semibold flex items-center gap-1 transition">
+                  <i class="fa-solid fa-right-from-bracket"></i> Sair
+                </button>
               </div>
               <p class="text-xs text-brand-muted" id="header-sub">
                 Operação Sankhya (<span id="header-dias-label" class="text-amber-400 font-semibold">13,5</span> dias úteis — <span id="header-filtro-label">base completa de vendas e estoque (sem uso/consumo)</span>)
@@ -1312,6 +1315,11 @@
         console.error('Erro no login:', err);
         mostrarErroLogin('Não foi possível entrar. Detalhe: ' + err.message);
       }
+    }
+
+    async function sairDoPainel() {
+      dadosCarregadosAposLogin = false;
+      await firebase.auth().signOut();
     }
 
     function iniciarAutenticacao() {
