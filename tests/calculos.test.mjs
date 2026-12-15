@@ -180,6 +180,7 @@ const FUNCOES = [
   'getFeriadosBrasil',
   'calcularDiasUteisEntreDatas',
   'parseNumericValue',
+  'avaliarImportacaoPlanilhas',
 ];
 
 const codigoExtraido = [
@@ -649,5 +650,67 @@ describe('calcularDiasUteisEntreDatas', () => {
   it('SUSPEITO: mês 13 não é rejeitado — "2026-13-01" transborda para jan/2027 no Date', () => {
     // 2027-01-01 é feriado (0) e 2027-01-02 é sábado (0,5).
     assert.equal(api.calcularDiasUteisEntreDatas('2026-13-01', '2026-13-02'), 0.5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// avaliarImportacaoPlanilhas — conferência antes de aplicar a importação
+// ---------------------------------------------------------------------------
+describe('avaliarImportacaoPlanilhas', () => {
+  const statsBase = {
+    arquivos: ['estoque.xlsx', 'giro.xlsx'],
+    abasLidas: ['estoque.xlsx / Plan1', 'giro.xlsx / Plan1'],
+    abasIgnoradas: [],
+    totalLinhasLidas: 3,
+    duplicadosMesclados: 0,
+    colunasFaltando: [],
+  };
+  // Código 1389 está na tabela auditada (12,78 kg): peso conhecido.
+  const produtoOk = { Código: 1389, Produto: 'ITEM COM PESO', Grupo: 'GERAL', Quantidade: 10, 'Peso (kg)': 127.8 };
+  const produtoSemPeso = { Código: 900023, Produto: 'ITEM SEM PESO', Grupo: 'GERAL', Quantidade: 0, 'Peso (kg)': 0 };
+
+  it('importação limpa não gera alertas', () => {
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [produtoOk]);
+    assert.equal(r.alertas.length, 0);
+    assert.equal(r.semCodigo, 0);
+    assert.equal(r.semPeso, 0);
+    assert.match(r.resumo, /Arquivos: estoque\.xlsx, giro\.xlsx/);
+    assert.match(r.resumo, /Linhas lidas: 3 • Produtos únicos: 1/);
+  });
+
+  it('aba ignorada, coluna faltando e duplicado geram alertas', () => {
+    const r = api.avaliarImportacaoPlanilhas({
+      ...statsBase,
+      abasIgnoradas: ['estoque.xlsx / Resumo'],
+      colunasFaltando: ['estoque'],
+      duplicadosMesclados: 2,
+    }, [produtoOk]);
+    assert.equal(r.alertas.length, 3);
+    assert.match(r.alertas[0], /Abas ignoradas.*estoque\.xlsx \/ Resumo/);
+    assert.match(r.alertas[1], /Colunas não encontradas.*estoque/);
+    assert.match(r.alertas[2], /2 linha\(s\) com código repetido/);
+  });
+
+  it('produto sem código e sem peso geram alertas com exemplos', () => {
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [
+      produtoOk,
+      produtoSemPeso,
+      { Código: 0, Produto: 'SEM CODIGO', Grupo: 'GERAL', Quantidade: 0, 'Peso (kg)': 0 },
+    ]);
+    assert.equal(r.semCodigo, 1);
+    assert.equal(r.semPeso, 2);
+    assert.match(r.alertas.join('\n'), /1 produto\(s\) sem código/);
+    assert.match(r.alertas.join('\n'), /2 produto\(s\) sem peso unitário conhecido/);
+    assert.match(r.alertas.join('\n'), /900023 - ITEM SEM PESO/);
+  });
+
+  it('exemplos de sem peso são limitados a 5', () => {
+    const muitos = Array.from({ length: 7 }, (_, i) => ({
+      Código: 910000 + i, Produto: `SEM PESO ${i}`, Grupo: 'GERAL', Quantidade: 0, 'Peso (kg)': 0,
+    }));
+    const r = api.avaliarImportacaoPlanilhas(statsBase, muitos);
+    assert.equal(r.semPeso, 7);
+    assert.match(r.alertas.join('\n'), /e mais 2/);
+    assert.doesNotMatch(r.alertas.join('\n'), /SEM PESO 5/);
   });
 });

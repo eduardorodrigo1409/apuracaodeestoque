@@ -169,11 +169,14 @@
         </div>
         <div class="space-y-1">
           <h4 id="appNoticeTitle" class="text-sm font-bold text-white">Aviso do Sistema</h4>
-          <p id="appNoticeMessage" class="text-xs text-brand-muted leading-relaxed"></p>
+          <p id="appNoticeMessage" class="text-xs text-brand-muted leading-relaxed whitespace-pre-line"></p>
         </div>
       </div>
-      <div class="flex justify-end pt-2 border-t border-brand-border">
-        <button type="button" onclick="fecharAvisoSistema()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-4 py-2 rounded-lg font-bold transition">
+      <div class="flex justify-end gap-2 pt-2 border-t border-brand-border">
+        <button type="button" id="appNoticeCancelBtn" onclick="responderConfirmacaoSistema(false)" class="hidden bg-brand-bg hover:bg-brand-cardHover text-brand-muted hover:text-white border border-brand-border text-xs px-4 py-2 rounded-lg font-semibold transition">
+          Cancelar
+        </button>
+        <button type="button" id="appNoticeOkBtn" onclick="fecharAvisoSistema()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-4 py-2 rounded-lg font-bold transition">
           Entendido
         </button>
       </div>
@@ -1267,11 +1270,24 @@
     // =========================================================================
     // AUXILIAR DE AVISO DO SISTEMA (SEM ALERT / CONFIRM)
     // =========================================================================
+    let resolverConfirmacaoSistema = null;
+
+    function resetarBotoesAvisoSistema() {
+      const okBtn = document.getElementById('appNoticeOkBtn');
+      const cancelBtn = document.getElementById('appNoticeCancelBtn');
+      if (okBtn) {
+        okBtn.textContent = 'Entendido';
+        okBtn.onclick = fecharAvisoSistema;
+      }
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+    }
+
     function mostrarAvisoSistema(mensagem, titulo = 'Aviso do Sistema') {
       const modal = document.getElementById('appNoticeModal');
       const titleEl = document.getElementById('appNoticeTitle');
       const msgEl = document.getElementById('appNoticeMessage');
       if (!modal || !titleEl || !msgEl) return;
+      resetarBotoesAvisoSistema();
       titleEl.textContent = titulo;
       msgEl.textContent = mensagem;
       modal.classList.remove('hidden');
@@ -1280,6 +1296,37 @@
     function fecharAvisoSistema() {
       const modal = document.getElementById('appNoticeModal');
       if (modal) modal.classList.add('hidden');
+      resetarBotoesAvisoSistema();
+    }
+
+    // Confirmação no mesmo modal de aviso: resolve true (confirmar) ou false (cancelar)
+    function mostrarConfirmacaoSistema(mensagem, titulo, textoConfirmar, textoCancelar) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('appNoticeModal');
+        const titleEl = document.getElementById('appNoticeTitle');
+        const msgEl = document.getElementById('appNoticeMessage');
+        const okBtn = document.getElementById('appNoticeOkBtn');
+        const cancelBtn = document.getElementById('appNoticeCancelBtn');
+        if (!modal || !titleEl || !msgEl || !okBtn || !cancelBtn) {
+          resolve(true);
+          return;
+        }
+        resolverConfirmacaoSistema = resolve;
+        titleEl.textContent = titulo;
+        msgEl.textContent = mensagem;
+        okBtn.textContent = textoConfirmar;
+        okBtn.onclick = () => responderConfirmacaoSistema(true);
+        cancelBtn.textContent = textoCancelar;
+        cancelBtn.classList.remove('hidden');
+        modal.classList.remove('hidden');
+      });
+    }
+
+    function responderConfirmacaoSistema(confirmou) {
+      const resolve = resolverConfirmacaoSistema;
+      resolverConfirmacaoSistema = null;
+      fecharAvisoSistema();
+      if (resolve) resolve(confirmou);
     }
 
     // =========================================================================
@@ -3559,6 +3606,48 @@
       }
     }
 
+    // Conferência da importação: monta o resumo e a lista de alertas a partir
+    // do que foi lido, sem aplicar nada. Sem alertas, a importação segue direto.
+    function avaliarImportacaoPlanilhas(stats, produtos) {
+      const lista = Array.isArray(produtos) ? produtos : [];
+      const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
+      const semPeso = lista.filter(p => getPesoUnitarioInfo(p).origem === 'SEM_DADO');
+
+      const alertas = [];
+      if (stats.abasIgnoradas.length > 0) {
+        alertas.push(`Abas ignoradas (sem cabeçalho reconhecido): ${stats.abasIgnoradas.join(', ')}`);
+      }
+      if (stats.colunasFaltando.length > 0) {
+        alertas.push(`Colunas não encontradas em nenhuma aba: ${stats.colunasFaltando.join(', ')}`);
+      }
+      if (stats.duplicadosMesclados > 0) {
+        alertas.push(`${stats.duplicadosMesclados} linha(s) com código repetido na mesma aba foram mescladas ao produto já lido.`);
+      }
+      if (semCodigo.length > 0) {
+        alertas.push(`${semCodigo.length} produto(s) sem código (identificados só pelo nome).`);
+      }
+      if (semPeso.length > 0) {
+        const exemplos = semPeso.slice(0, 5).map(p => {
+          const cod = parseInt(p.Código || p.codigo) || 0;
+          const nome = String(p.Produto || p.produto || '').slice(0, 60);
+          return cod > 0 ? `${cod} - ${nome}` : nome;
+        });
+        alertas.push(
+          `${semPeso.length} produto(s) sem peso unitário conhecido. Exemplos:\n` +
+          exemplos.map(e => `  • ${e}`).join('\n') +
+          (semPeso.length > exemplos.length ? `\n  • ... e mais ${semPeso.length - exemplos.length}` : '')
+        );
+      }
+
+      const resumo = [
+        `Arquivos: ${stats.arquivos.join(', ')}`,
+        `Abas lidas: ${stats.abasLidas.length > 0 ? stats.abasLidas.join(', ') : 'nenhuma'}`,
+        `Linhas lidas: ${stats.totalLinhasLidas} • Produtos únicos: ${lista.length}`
+      ].join('\n');
+
+      return { alertas, resumo, semCodigo: semCodigo.length, semPeso: semPeso.length };
+    }
+
     // Não mescla saldos ou vendas residuais de uploads anteriores quando um novo conjunto
     // de planilhas é importado; constrói o mapa do zero a partir dos arquivos enviados.
     async function handleFileUpload(event) {
@@ -3570,9 +3659,17 @@
         recalcularPeriodoDatas(false);
         const itemMap = {};
         let totalLinhasLidas = 0;
+        const statsImportacao = {
+          arquivos: [],
+          abasLidas: [],
+          abasIgnoradas: [],
+          duplicadosMesclados: 0,
+          colunasEncontradas: new Set()
+        };
 
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
+          statsImportacao.arquivos.push(file.name);
           const buffer = await file.arrayBuffer();
           const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
 
@@ -3630,7 +3727,15 @@
               }
             }
 
-            if (headerRowIdx === -1) continue;
+            if (headerRowIdx === -1) {
+              statsImportacao.abasIgnoradas.push(`${file.name} / ${sheetName}`);
+              continue;
+            }
+            statsImportacao.abasLidas.push(`${file.name} / ${sheetName}`);
+            if (colEstoque !== -1) statsImportacao.colunasEncontradas.add('estoque');
+            if (colFat !== -1) statsImportacao.colunasEncontradas.add('faturamento');
+            if (colQtd !== -1) statsImportacao.colunasEncontradas.add('quantidade');
+            const chavesNestaAba = new Set();
 
             if (colLocal !== -1 && colCusto === -1 && rawRows[headerRowIdx] && rawRows[headerRowIdx].length > 12) {
               colCusto = 12;
@@ -3684,6 +3789,10 @@
 
               const key = cod > 0 ? `COD_${cod}` : lowerNome;
               totalLinhasLidas++;
+              // Repetição na mesma aba é duplicidade; entre abas/arquivos é a
+              // mescla normal de estoque + giro e não gera alerta.
+              if (chavesNestaAba.has(key)) statsImportacao.duplicadosMesclados++;
+              else chavesNestaAba.add(key);
 
               if (!itemMap[key]) {
                 itemMap[key] = {
@@ -3741,6 +3850,28 @@
         if (listaFinal.length === 0 || totalLinhasLidas === 0) {
           mostrarAvisoSistema('Nenhuma linha válida foi identificada nas planilhas selecionadas.', 'Sem Dados Válidos');
           return;
+        }
+
+        const avaliacao = avaliarImportacaoPlanilhas({
+          arquivos: statsImportacao.arquivos,
+          abasLidas: statsImportacao.abasLidas,
+          abasIgnoradas: statsImportacao.abasIgnoradas,
+          totalLinhasLidas,
+          duplicadosMesclados: statsImportacao.duplicadosMesclados,
+          colunasFaltando: ['estoque', 'faturamento', 'quantidade']
+            .filter(coluna => !statsImportacao.colunasEncontradas.has(coluna))
+        }, listaFinal);
+
+        if (avaliacao.alertas.length > 0) {
+          const continuar = await mostrarConfirmacaoSistema(
+            avaliacao.resumo +
+            '\n\nAtenção:\n' + avaliacao.alertas.map(a => `• ${a}`).join('\n') +
+            '\n\nContinuar substituirá os dados atuais e salvará no Firebase.',
+            'Conferência da importação',
+            'Continuar mesmo assim',
+            'Cancelar importação'
+          );
+          if (!continuar) return;
         }
 
         // Substitui integralmente os dados anteriores sem mesclar saldos/vendas residuais
