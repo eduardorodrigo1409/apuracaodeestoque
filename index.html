@@ -255,6 +255,10 @@
             <i class="fa-solid fa-code-compare text-sm"></i>
             <span>Comparar</span>
           </button>
+          <button type="button" onclick="exportarPME()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg" title="Exporta a planilha de PME por classe no mesmo layout da planilha mensal">
+            <i class="fa-solid fa-table text-sm"></i>
+            <span>Exportar PME</span>
+          </button>
           <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Restaura os dados a partir de um arquivo de backup JSON">
             <i class="fa-solid fa-upload text-sm"></i>
             <span>Restaurar Backup</span>
@@ -2481,6 +2485,118 @@
       const local = normalizeText(item && item.Local);
       if (!local) return true;
       return local === 'ACESSORIOS' || local === 'GALPAO';
+    }
+
+    // Planilha mensal de PME por classe (layout do Edu, sem alterar colunas
+    // nem linhas): classes na mesma ordem da aba mensal, fórmulas iguais e
+    // TOTAL / TOTAL SEM OS VERMELHOS (linhas 5-35) / DIFERENÇA no fim.
+    function obterClassesPME() {
+      return [
+      'ARAMES', 'ARAME RECOZIDO', 'BARRA CHATA', 'BARRA QUADRADA', 'BARRA REDONDA LAMINADA',
+      'PARAFUSOS', 'CAIXA DE MOLA', 'CANTONEIRA', 'PORTA DE ENROLAR', 'CHAPA GALVANIZADA',
+      'BOBINA ZINCADA', 'CHAPA ONDULADA', 'CHAPA XADREZ', 'CHAPA PRETA', 'COLUNAS',
+      'TELAS', 'TELHAS', 'DISCOS', 'DOBRADICAS', 'SOLDAS',
+      'FECHADURA', 'PREGOS', 'TUBO INDUSTRIAL', 'PERFIL DE CHAPA DOBRADA', 'ROLDANA',
+      'SAPATAS', 'TINTA', 'TRELICAS', 'VERGALHAO CA 50', 'VERGALHAO CA 60',
+      'SUCATA', 'PERFIL W', 'TELAS AGORPECUÁRIAS', 'VERGALHÃO BOBINA CA-50', 'VERGALHÃO BOBINA CA-60',
+      'VERGALHÃO RETO CA-50', 'VERGALHÃO RETO CA-60', 'TELA PAINEL', 'COLUNA TELA', 'FIO MÁQUINA',
+      'BOBINA CA60'
+      ];
+    }
+
+    function classePMEdoGrupo(grupo) {
+      const g = normalizeText(grupo);
+      const mapa = {
+        'VERGALHAO BOBINA CA 50': 'VERGALHÃO BOBINA CA-50',
+        'VERGALHAO BOBINA CA 60': 'VERGALHÃO BOBINA CA-60',
+        'VERGALHAO RETO CA 50': 'VERGALHÃO RETO CA-50',
+        'VERGALHAO RETO CA 60': 'VERGALHÃO RETO CA-60',
+        'TELAS AGROPECUARIAS': 'TELAS AGORPECUÁRIAS',
+        'BOBINA CA 60': 'BOBINA CA60',
+        'FIO MAQUINA': 'FIO MÁQUINA'
+      };
+      if (mapa[g]) return mapa[g];
+      const achada = obterClassesPME().find(c => normalizeText(c) === g);
+      return achada || null;
+    }
+
+    function montarLinhasPME(produtosAtual, produtosAnterior, diasNoMes) {
+      const porClasse = {};
+      obterClassesPME().forEach(c => { porClasse[c] = { faturamento: 0, cmv: 0, estoqueInicial: 0, estoqueFinal: 0 }; });
+      (produtosAtual || []).forEach(p => {
+        const classe = classePMEdoGrupo(p.Grupo);
+        if (!classe) return;
+        porClasse[classe].faturamento += p.Faturamento || 0;
+        porClasse[classe].cmv += p.CMVVendido || 0;
+        porClasse[classe].estoqueFinal += p.ValorEstoque || 0;
+      });
+      (produtosAnterior || []).forEach(p => {
+        const classe = classePMEdoGrupo(p.Grupo);
+        if (!classe) return;
+        porClasse[classe].estoqueInicial += p.ValorEstoque || 0;
+      });
+
+      const linhas = [
+        ['SUPER AÇO'],
+        ['CONTROLE DE PME POR CLASSE'],
+        [],
+        ['Classe', 'Faturamento', '% Fat.', 'Estoque Inicial', 'Estoque Final', 'Soma dos Estoques', 'Média dos estoques', 'CMV da classe', 'Dias no mês', 'PME da classe']
+      ];
+      obterClassesPME().forEach((classe, i) => {
+        const r = 5 + i;
+        const d = porClasse[classe];
+        linhas.push([
+          classe,
+          Number(d.faturamento.toFixed(2)),
+          `=B${r}/$B$46`,
+          Number(d.estoqueInicial.toFixed(2)),
+          Number(d.estoqueFinal.toFixed(2)),
+          `=D${r}+E${r}`,
+          `=F${r}/2`,
+          Number(d.cmv.toFixed(2)),
+          diasNoMes,
+          `=G${r}/H${r}*I${r}`
+        ]);
+      });
+      linhas.push(['TOTAL', '=SUM(B5:B45)', '=SUM(C5:C45)', '=SUM(D5:D45)', '=SUM(E5:E45)', '=D46+E46', '=SUM(G5:G45)', '=SUM(H5:H45)', diasNoMes, '=G46/H46*I46']);
+      linhas.push(['TOTAL SEM OS VERMELHOS', '=SUM(B5:B35)', null, '=SUM(D5:D35)', '=SUM(E5:E35)', '=D47+E47', '=F47/2', '=SUM(H5:H35)', diasNoMes, '=G47/H47*I47']);
+      linhas.push(['DIFERENÇA', '=B46-B47', null, '=D46-D47', '=E46-E47', '=D48+E48', '=F48/2', '=H46-H47', diasNoMes, '=J46-J47']);
+      return linhas;
+    }
+
+    async function exportarPME() {
+      try {
+        if (!rawProducts || rawProducts.length === 0) {
+          mostrarAvisoSistema('Importe o estoque e o giro do mês antes de exportar o PME.', 'Exportar PME');
+          return;
+        }
+        let produtosAnterior = [];
+        try {
+          const docBackup = await db.collection('dashboard_superaco').doc('operacao_atual_backup').get();
+          if (docBackup.exists) produtosAnterior = (docBackup.data().dados && docBackup.data().dados.products) || [];
+        } catch (e) { /* sem backup, estoque inicial sai zerado */ }
+
+        const hoje = new Date();
+        const diasNoMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+        const linhas = montarLinhasPME(rawProducts, produtosAnterior, diasNoMes);
+        const ws = XLSX.utils.aoa_to_sheet(linhas);
+        ws['!cols'] = [
+          { wch: 28.22 }, { wch: 17 }, { wch: 10.55 }, { wch: 17 }, { wch: 17 },
+          { wch: 20 }, { wch: 20.78 }, { wch: 17 }, { wch: 13.11 }, { wch: 15.11 }
+        ];
+        ws['!merges'] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }
+        ];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'PME');
+        XLSX.writeFile(wb, 'PME.xlsx');
+        if (produtosAnterior.length === 0) {
+          mostrarAvisoSistema('PME exportado, mas sem importação anterior o Estoque Inicial saiu zerado. Importe a posição inicial e depois a final para preencher.', 'Exportar PME');
+        }
+      } catch (err) {
+        mostrarAvisoSistema('Não foi possível exportar o PME. Detalhe: ' + err.message, 'Exportar PME');
+      }
     }
 
     async function salvarHistoricoNoFirebase(payload) {
