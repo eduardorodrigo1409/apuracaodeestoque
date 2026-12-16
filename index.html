@@ -78,9 +78,7 @@
       background: #0B0F17;
     }
     /* Modo claro: sobrescreve as cores escuras sem mudar layout nem botões */
-    html { color-scheme: dark; }
-    html.modo-claro { color-scheme: light; }
-    body.modo-claro { background-color: #EEF2F7; color: #0F172A; color-scheme: light; }
+    body.modo-claro { background-color: #EEF2F7; color: #0F172A; }
     body.modo-claro .glass-panel { background: rgba(255,255,255,0.92); border-color: rgba(15,23,42,0.10); box-shadow: 0 10px 30px -12px rgba(15,23,42,0.25); }
     body.modo-claro .glass-card { background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%); border-color: rgba(15,23,42,0.08); }
     body.modo-claro .bg-brand-bg { background-color: #EEF2F7 !important; }
@@ -93,6 +91,8 @@
     body.modo-claro .bg-\[\#0B0F17\]\/70 { background-color: rgba(226,232,240,0.7) !important; }
     body.modo-claro .bg-\[\#0B0F17\]\/90 { background-color: rgba(226,232,240,0.9) !important; }
     body.modo-claro input, body.modo-claro select { background-color: #FFFFFF !important; color: #0F172A !important; }
+    input[type='date'] { background-color: #151C2C; color: #F1F5F9; }
+    body.modo-claro input[type='date'] { background-color: #FFFFFF !important; color: #0F172A !important; }
     body.modo-claro ::-webkit-scrollbar-track { background: #EEF2F7; }
     body.modo-claro button.text-white, body.modo-claro label.text-white { color: #FFFFFF !important; }
     body.modo-claro .bg-brand-bg\/60 { background-color: rgba(226,232,240,0.6) !important; }
@@ -3793,7 +3793,6 @@
     function aplicarTemaSalvo() {
       const claro = localStorage.getItem('apuracao-tema') === 'claro';
       document.body.classList.toggle('modo-claro', claro);
-      document.documentElement.classList.toggle('modo-claro', claro);
       if (window.Chart) {
         Chart.defaults.color = claro ? '#475569' : '#94A3B8';
         Chart.defaults.borderColor = claro ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.05)';
