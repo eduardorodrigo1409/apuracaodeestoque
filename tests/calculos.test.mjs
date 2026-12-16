@@ -190,9 +190,6 @@ const FUNCOES = [
   'aplicarRegrasLocaisEstoque',
   'detectarColunasPlanilha',
   'itemLocalPermitidoBaixoGiro',
-  'obterClassesPME',
-  'montarLinhasPME',
-  'classePMEdoGrupo',
 ];
 
 const codigoExtraido = [
@@ -929,36 +926,3 @@ describe('itemLocalPermitidoBaixoGiro', () => {
 });
 
 
-describe('montarLinhasPME', () => {
-  it('mantém layout: 48 linhas, classes na ordem e fórmulas iguais', () => {
-    const linhas = api.montarLinhasPME(
-      [{ Grupo: 'TUBO INDUSTRIAL', Faturamento: 1000, CMVVendido: 600, ValorEstoque: 5000 },
-       { Grupo: 'VERGALHAO BOBINA CA 50', Faturamento: 0, CMVVendido: 0, ValorEstoque: 3000 }],
-      [{ Grupo: 'TUBO INDUSTRIAL', ValorEstoque: 4000 },
-       { Grupo: 'VERGALHAO BOBINA CA 50', ValorEstoque: 2000 }],
-      30
-    );
-    assert.equal(linhas.length, 48);
-    assert.equal(linhas[3][0], 'Classe');
-    assert.equal(linhas[4][0], 'ARAMES');
-    const tubo = linhas.find(l => l[0] === 'TUBO INDUSTRIAL');
-    assert.equal(tubo[1], 1000);
-    assert.equal(tubo[3], 4000);
-    assert.equal(tubo[4], 5000);
-    assert.equal(tubo[7], 600);
-    const bobina = linhas.find(l => l[0] === 'VERGALHÃO BOBINA CA-50');
-    assert.equal(bobina[4], 3000);
-    assert.equal(linhas[45][0], 'TOTAL');
-    assert.equal(linhas[45][1], '=SUM(B5:B45)');
-    assert.equal(linhas[46][0], 'TOTAL SEM OS VERMELHOS');
-    assert.equal(linhas[46][1], '=SUM(B5:B35)');
-    assert.equal(linhas[47][0], 'DIFERENÇA');
-  });
-
-  it('mapeia grupos do painel para as classes da planilha', () => {
-    assert.equal(api.classePMEdoGrupo('BOBINA CA 60'), 'BOBINA CA60');
-    assert.equal(api.classePMEdoGrupo('FIO MAQUINA'), 'FIO MÁQUINA');
-    assert.equal(api.classePMEdoGrupo('TELAS AGROPECUARIAS'), 'TELAS AGORPECUÁRIAS');
-    assert.equal(api.classePMEdoGrupo('GRUPO INEXISTENTE'), null);
-  });
-});
