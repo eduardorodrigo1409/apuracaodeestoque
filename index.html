@@ -78,7 +78,8 @@
       background: #0B0F17;
     }
     /* Modo claro: sobrescreve as cores escuras sem mudar layout nem botões */
-    body { color-scheme: dark; }
+    html { color-scheme: dark; }
+    html.modo-claro { color-scheme: light; }
     body.modo-claro { background-color: #EEF2F7; color: #0F172A; color-scheme: light; }
     body.modo-claro .glass-panel { background: rgba(255,255,255,0.92); border-color: rgba(15,23,42,0.10); box-shadow: 0 10px 30px -12px rgba(15,23,42,0.25); }
     body.modo-claro .glass-card { background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%); border-color: rgba(15,23,42,0.08); }
@@ -3792,6 +3793,7 @@
     function aplicarTemaSalvo() {
       const claro = localStorage.getItem('apuracao-tema') === 'claro';
       document.body.classList.toggle('modo-claro', claro);
+      document.documentElement.classList.toggle('modo-claro', claro);
       if (window.Chart) {
         Chart.defaults.color = claro ? '#475569' : '#94A3B8';
         Chart.defaults.borderColor = claro ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.05)';
