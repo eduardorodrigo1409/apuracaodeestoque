@@ -107,6 +107,10 @@
     body.modo-claro .text-orange-400 { color: #C2410C !important; }
     body.modo-claro .text-slate-200, body.modo-claro .text-slate-300 { color: #334155 !important; }
     body.modo-claro .text-brand-text { color: #0F172A !important; }
+    body.modo-claro .nav-tab.active { color: #0F172A !important; }
+    body.modo-claro .hover\:text-white:hover { color: #0F172A !important; }
+    body.modo-claro .hover\:bg-brand-cardHover:hover { background-color: #E2E8F0 !important; }
+    html:has(body.modo-claro):fullscreen { background-color: #EEF2F7; }
     ::-webkit-scrollbar-thumb {
       background: #232F48;
       border-radius: 4px;
@@ -3787,6 +3791,11 @@
     function aplicarTemaSalvo() {
       const claro = localStorage.getItem('apuracao-tema') === 'claro';
       document.body.classList.toggle('modo-claro', claro);
+      if (window.Chart) {
+        Chart.defaults.color = claro ? '#475569' : '#94A3B8';
+        Chart.defaults.borderColor = claro ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.05)';
+        Object.values(Chart.instances || {}).forEach(grafico => grafico.update());
+      }
       const botao = document.getElementById('botao-tema');
       if (botao) botao.innerHTML = claro
         ? '<i class="fa-solid fa-moon text-xs"></i>'
