@@ -2580,6 +2580,13 @@
         const diasNoMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
         const linhas = montarLinhasPME(rawProducts, produtosAnterior, diasNoMes);
         const ws = XLSX.utils.aoa_to_sheet(linhas);
+        // Converte textos começando com "=" em fórmulas de verdade da planilha
+        Object.keys(ws).forEach(ref => {
+          const celula = ws[ref];
+          if (celula && typeof celula.v === 'string' && celula.v.startsWith('=')) {
+            ws[ref] = { t: 'n', f: celula.v.slice(1) };
+          }
+        });
         ws['!cols'] = [
           { wch: 28.22 }, { wch: 17 }, { wch: 10.55 }, { wch: 17 }, { wch: 17 },
           { wch: 20 }, { wch: 20.78 }, { wch: 17 }, { wch: 13.11 }, { wch: 15.11 }
