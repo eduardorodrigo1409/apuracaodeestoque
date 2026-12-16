@@ -77,6 +77,21 @@
     ::-webkit-scrollbar-track {
       background: #0B0F17;
     }
+    /* Modo claro: sobrescreve as cores escuras sem mudar layout nem botões */
+    body.modo-claro { background-color: #EEF2F7; color: #0F172A; }
+    body.modo-claro .glass-panel { background: rgba(255,255,255,0.92); border-color: rgba(15,23,42,0.10); box-shadow: 0 10px 30px -12px rgba(15,23,42,0.25); }
+    body.modo-claro .glass-card { background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%); border-color: rgba(15,23,42,0.08); }
+    body.modo-claro .bg-brand-bg { background-color: #EEF2F7 !important; }
+    body.modo-claro .bg-brand-card { background-color: #FFFFFF !important; }
+    body.modo-claro .hover\:bg-brand-cardHover\/60:hover { background-color: rgba(226,232,240,0.7) !important; }
+    body.modo-claro .border-brand-border { border-color: #CBD5E1 !important; }
+    body.modo-claro .text-white { color: #0F172A !important; }
+    body.modo-claro .text-brand-muted { color: #475569 !important; }
+    body.modo-claro .bg-\[\#0B0F17\] { background-color: #E2E8F0 !important; }
+    body.modo-claro .bg-\[\#0B0F17\]\/70 { background-color: rgba(226,232,240,0.7) !important; }
+    body.modo-claro .bg-\[\#0B0F17\]\/90 { background-color: rgba(226,232,240,0.9) !important; }
+    body.modo-claro input, body.modo-claro select { background-color: #FFFFFF !important; color: #0F172A !important; }
+    body.modo-claro ::-webkit-scrollbar-track { background: #EEF2F7; }
     ::-webkit-scrollbar-thumb {
       background: #232F48;
       border-radius: 4px;
@@ -261,6 +276,9 @@
             <input type="file" id="backupFileInput" accept=".json,application/json" class="hidden" onchange="restaurarBackupArquivo(event)">
           </label>
 
+          <button type="button" id="botao-tema" onclick="alternarTema()" class="p-2 text-brand-muted hover:text-white rounded-lg bg-brand-card border border-brand-border" title="Alternar modo claro/escuro">
+            <i class="fa-solid fa-sun text-xs"></i>
+          </button>
           <button type="button" onclick="toggleFullscreen()" class="hidden xl:flex p-2 text-brand-muted hover:text-white rounded-lg bg-brand-card border border-brand-border" title="Tela Cheia">
             <i class="fa-solid fa-expand text-xs"></i>
           </button>
@@ -3751,6 +3769,21 @@
       return isNegative ? -Math.abs(num) : num;
     }
 
+    function aplicarTemaSalvo() {
+      const claro = localStorage.getItem('apuracao-tema') === 'claro';
+      document.body.classList.toggle('modo-claro', claro);
+      const botao = document.getElementById('botao-tema');
+      if (botao) botao.innerHTML = claro
+        ? '<i class="fa-solid fa-moon text-xs"></i>'
+        : '<i class="fa-solid fa-sun text-xs"></i>';
+    }
+
+    function alternarTema() {
+      const claro = !document.body.classList.contains('modo-claro');
+      localStorage.setItem('apuracao-tema', claro ? 'claro' : 'escuro');
+      aplicarTemaSalvo();
+    }
+
     function toggleFullscreen() {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
       else if (document.exitFullscreen) document.exitFullscreen();
@@ -5166,6 +5199,7 @@
     // INICIALIZAÇÃO AUTOMÁTICA AO ABRIR A PÁGINA
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
+      aplicarTemaSalvo();
       recalcularPeriodoDatas(false);
       atualizarBadgeReguaEstoqueParado();
       atualizarParametrosCompra();
