@@ -186,6 +186,10 @@ const FUNCOES = [
   'totaisDaLista',
   'montarRegistroImportacao',
   'resumirEstoqueCritico',
+  'detectarArquivoAgrupadoVendedor',
+  'listarSaldosNegativosPorLocal',
+  'totaisEstoquePorGrupo',
+  'compararTotaisPorGrupo',
   'compararListasProdutos',
   'aplicarRegrasLocaisEstoque',
   'detectarColunasPlanilha',
@@ -926,3 +930,45 @@ describe('itemLocalPermitidoBaixoGiro', () => {
 });
 
 
+
+describe('detectarArquivoAgrupadoVendedor', () => {
+  it('detecta relatório de compras por vendedor', () => {
+    assert.equal(api.detectarArquivoAgrupadoVendedor([
+      ['Desempenho de Produtos - Compras - Vendedor'],
+      ['Código', 'Descrição', 'Vlr. Compras'],
+      [14, 'EDUARDO', 1538262.20]
+    ]), true);
+  });
+  it('não confunde giro por produto', () => {
+    assert.equal(api.detectarArquivoAgrupadoVendedor([
+      ['Desempenho de Produtos'],
+      ['Código', 'Descrição', 'Vlr. Compras']
+    ]), false);
+  });
+});
+
+describe('listarSaldosNegativosPorLocal', () => {
+  it('lista negativos por local ordenados', () => {
+    const r = api.listarSaldosNegativosPorLocal([
+      { Código: 1425, Produto: 'Prego', _estoquePorLocal: { ACESSORIOS: { estoque: 1034 }, GALPAO: { estoque: -83 } } },
+      { Código: 934, Produto: 'Fita', _estoquePorLocal: { GALPAO: { estoque: 251.9 }, ACESSORIOS: { estoque: -1.5 } } },
+      { Código: 1, Produto: 'Ok', _estoquePorLocal: { GALPAO: { estoque: 10 } } }
+    ]);
+    assert.equal(r.length, 2);
+    assert.equal(r[0].codigo, 1425);
+    assert.equal(r[0].local, 'GALPAO');
+  });
+});
+
+describe('comparativo por grupo', () => {
+  it('soma valor por grupo e compara variações', () => {
+    const atuais = api.totaisEstoquePorGrupo([
+      { Grupo: 'TUBO', ValorEstoque: 100 }, { Grupo: 'TUBO', ValorEstoque: 50 },
+      { Grupo: 'TRELIÇA', ValorEstoque: 20 }
+    ]);
+    assert.deepEqual({ ...atuais }, { TUBO: 150, 'TRELIÇA': 20 });
+    const comp = api.compararTotaisPorGrupo(atuais, { TUBO: 200, 'TRELIÇA': 20 });
+    assert.equal(comp[0].grupo, 'TUBO');
+    assert.equal(comp[0].variacao, -50);
+  });
+});

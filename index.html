@@ -534,6 +534,16 @@
           </button>
         </div>
 
+        <!-- ALERTA DE SALDO NEGATIVO POR LOCAL -->
+        <div id="alertaSaldoNegativo" class="hidden glass-panel rounded-2xl p-4 border-l-4 border-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-scale-unbalanced"></i>
+            </div>
+            <p id="alertaSaldoNegativoTexto" class="text-xs text-brand-text leading-relaxed"></p>
+          </div>
+        </div>
+
         <!-- PAINEL DE PARÂMETROS: PERÍODO BASE DE VENDAS + RÉGUAS DE LEAD TIME & ESTOQUE -->
         <div class="glass-panel rounded-2xl p-5 border-l-4 border-cyan-500 space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2353,7 +2363,8 @@
         valorEstoque: Math.round(novos.valorEstoque * 100) / 100,
         variacaoProdutos: novos.produtos - anteriores.produtos,
         variacaoFaturamento: Math.round((novos.faturamento - anteriores.faturamento) * 100) / 100,
-        variacaoValorEstoque: Math.round((novos.valorEstoque - anteriores.valorEstoque) * 100) / 100
+        variacaoValorEstoque: Math.round((novos.valorEstoque - anteriores.valorEstoque) * 100) / 100,
+        totaisPorGrupo: totaisEstoquePorGrupo(produtosNovos)
       };
     }
 
@@ -2383,7 +2394,17 @@
           const quando = new Date(r.quando).toLocaleString('pt-BR');
           return `${quando} — ${r.produtos} produtos (${r.variacaoProdutos >= 0 ? '+' : ''}${r.variacaoProdutos})\n  Faturamento: ${fmt(r.faturamento)} (${sinal(r.variacaoFaturamento)})\n  Valor em estoque: ${fmt(r.valorEstoque)} (${sinal(r.variacaoValorEstoque)})`;
         });
-        mostrarAvisoSistema(linhas.join('\n\n'), 'Registro de importações');
+        let comparativo = '';
+        if (registros.length >= 2 && registros[0].totaisPorGrupo && registros[1].totaisPorGrupo) {
+          const variacoes = compararTotaisPorGrupo(registros[0].totaisPorGrupo, registros[1].totaisPorGrupo)
+            .filter(v => v.variacao !== 0)
+            .slice(0, 10);
+          if (variacoes.length > 0) {
+            comparativo = '\n\nComparativo por grupo (última importação x anterior):\n' +
+              variacoes.map(v => `  ${v.grupo}: ${fmt(v.anterior)} → ${fmt(v.atual)} (${sinal(v.variacao)})`).join('\n');
+          }
+        }
+        mostrarAvisoSistema(linhas.join('\n\n') + comparativo, 'Registro de importações');
       } catch (err) {
         console.error('Erro ao ler registro de importações:', err);
         mostrarAvisoSistema('Não foi possível ler o registro. Detalhe: ' + err.message, 'Registro de importações');
@@ -3417,6 +3438,21 @@
           bannerCritico.classList.add('hidden');
         }
       }
+      const negativosPorLocal = listarSaldosNegativosPorLocal(allUploadedProducts);
+      const bannerNegativo = document.getElementById('alertaSaldoNegativo');
+      if (bannerNegativo) {
+        if (temEstoqueCarregado && negativosPorLocal.length > 0) {
+          const exemplos = negativosPorLocal.slice(0, 5)
+            .map(n => `${n.codigo > 0 ? n.codigo + ' - ' : ''}${escapeHtml(n.produto)} (${escapeHtml(n.local)}: ${n.estoque.toLocaleString('pt-BR')})`)
+            .join('; ');
+          document.getElementById('alertaSaldoNegativoTexto').innerHTML =
+            `<strong class="text-amber-300">${negativosPorLocal.length} saldo(s) negativo(s) por local</strong> para corrigir no Sankhya. ` +
+            `Exemplos: ${exemplos}${negativosPorLocal.length > 5 ? `; e mais ${negativosPorLocal.length - 5}` : ''}.`;
+          bannerNegativo.classList.remove('hidden');
+        } else {
+          bannerNegativo.classList.add('hidden');
+        }
+      }
       document.getElementById('hist-kpi-alertas-compra').innerText = temEstoqueCarregado
         ? `${alertasCompraCount} SKUs`
         : 'Suba Estoque Atual';
@@ -3983,6 +4019,61 @@
 
     // Conferência da importação: monta o resumo e a lista de alertas a partir
     // do que foi lido, sem aplicar nada. Sem alertas, a importação segue direto.
+    // Relatório agrupado por vendedor (ex.: "Desempenho de Produtos - Compras -
+    // Vendedor") não é por produto: importar leria o vendedor como produto.
+    function detectarArquivoAgrupadoVendedor(linhas) {
+      const texto = (Array.isArray(linhas) ? linhas.slice(0, 10) : [])
+        .map(linha => (Array.isArray(linha) ? linha.join(' ') : String(linha || '')))
+        .join(' ');
+      const normalizado = normalizeText(texto).toLowerCase();
+      return normalizado.includes('vendedor') &&
+        (normalizado.includes('compras') || normalizado.includes('vendas') || normalizado.includes('desempenho'));
+    }
+
+    // Saldos negativos por local (ex.: item de Acessórios negativo no Galpão),
+    // para corrigir no Sankhya. Usa o _estoquePorLocal gravado na importação.
+    function listarSaldosNegativosPorLocal(produtos) {
+      const lista = Array.isArray(produtos) ? produtos : [];
+      const negativos = [];
+      lista.forEach(produto => {
+        const porLocal = produto._estoquePorLocal || {};
+        Object.entries(porLocal).forEach(([local, reg]) => {
+          const estoque = (reg && reg.estoque) || 0;
+          if (estoque < 0) {
+            negativos.push({
+              codigo: parseInt(produto.Código || produto.codigo) || 0,
+              produto: String(produto.Produto || produto.produto || ''),
+              local,
+              estoque
+            });
+          }
+        });
+      });
+      return negativos.sort((a, b) => a.estoque - b.estoque);
+    }
+
+    // Totais de valor em estoque por grupo, para o comparativo entre importações.
+    function totaisEstoquePorGrupo(produtos) {
+      const totais = {};
+      (Array.isArray(produtos) ? produtos : []).forEach(produto => {
+        const grupo = String(produto.Grupo || produto.grupo || 'GERAL').trim().toUpperCase() || 'GERAL';
+        totais[grupo] = Math.round(((totais[grupo] || 0) + (produto.ValorEstoque || 0)) * 100) / 100;
+      });
+      return totais;
+    }
+
+    function compararTotaisPorGrupo(atuais, anteriores) {
+      const grupos = new Set([...Object.keys(atuais || {}), ...Object.keys(anteriores || {})]);
+      return [...grupos]
+        .map(grupo => ({
+          grupo,
+          atual: (atuais || {})[grupo] || 0,
+          anterior: (anteriores || {})[grupo] || 0,
+          variacao: Math.round((((atuais || {})[grupo] || 0) - ((anteriores || {})[grupo] || 0)) * 100) / 100
+        }))
+        .sort((a, b) => Math.abs(b.variacao) - Math.abs(a.variacao));
+    }
+
     function avaliarImportacaoPlanilhas(stats, produtos) {
       const lista = Array.isArray(produtos) ? produtos : [];
       const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
@@ -4105,6 +4196,16 @@
           for (const sheetName of workbook.SheetNames) {
             const worksheet = workbook.Sheets[sheetName];
             const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+            if (detectarArquivoAgrupadoVendedor(rawRows)) {
+              mostrarAvisoSistema(
+                `O arquivo "${file.name}" parece ser um relatório agrupado por vendedor, não por produto. ` +
+                'Importar assim leria o vendedor como se fosse um produto. ' +
+                'Exporte o relatório por produto (giro de produtos) e importe de novo. Nada foi alterado.',
+                'Arquivo errado na importação'
+              );
+              return;
+            }
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
             let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
