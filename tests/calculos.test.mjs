@@ -880,6 +880,7 @@ describe('detectarColunasPlanilha', () => {
     assert.equal(header[col.colFat], 'Vlr. Vendas');
     assert.equal(header[col.colQtd], 'Qtd. Neg. Vendas');
     assert.equal(header[col.colDevQtd], 'Qtd. Neg. Dev. Vendas');
+    assert.equal(header[col.colDevVal], 'Vlr. Dev. Vendas');
     assert.equal(header[col.colPesoCompra], 'Peso Liq. Compras');
     assert.equal(header[col.colPeso], 'Peso Liq. Vendas');
   });

@@ -4122,7 +4122,7 @@
       const col = {
         colCod: -1, colProd: -1, colGrupo: -1, colFat: -1, colQtd: -1, colCompraVal: -1,
         colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colCusto: -1,
-        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1
+        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1
       };
       (row || []).forEach((cell, c) => {
         const val = normalizeText(cell).toLowerCase();
@@ -4141,6 +4141,8 @@
           if (col.colCompraQtd === -1) col.colCompraQtd = c;
         } else if (val.includes('qtd. neg. dev') && val.includes('venda')) {
           if (col.colDevQtd === -1) col.colDevQtd = c;
+        } else if ((val.includes('vlr. dev. vendas') || val.includes('vlr dev vendas') || val.includes('valor dev. vendas')) && ehDev) {
+          if (col.colDevVal === -1) col.colDevVal = c;
         } else if ((val.includes('vlr. vendas') || val.includes('vlr vendas') || val.includes('valor vendas') || val.includes('faturam') || val === 'valor') && !ehDev && !val.includes('peso')) {
           if (col.colFat === -1) col.colFat = c;
         }
@@ -4209,7 +4211,7 @@
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
             let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
-            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1;
+            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1;
             let headerRowIdx = -1;
 
             for (let r = 0; r < Math.min(40, rawRows.length); r++) {
@@ -4218,7 +4220,7 @@
               const col = detectarColunasPlanilha(row);
               ({ colCod, colProd, colGrupo, colFat, colQtd, colCompraVal, colPeso, colPesoCompra,
                  colPesoUnit, colEstoque, colCusto, colCustoVenda, colCMV, colValorEstoque,
-                 colLocal, colCompraQtd, colDevQtd } = col);
+                 colLocal, colCompraQtd, colDevQtd, colDevVal } = col);
               if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;
@@ -4263,7 +4265,9 @@
                 String(row[2] !== undefined ? rawRows[headerRowIdx][2] : '').toLowerCase().includes('vlr. compras') ||
                 String(row[4] !== undefined ? rawRows[headerRowIdx][4] : '').toLowerCase().includes('qtd. neg. compras');
 
-              const fat = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
+              const fatBrutoImportacao = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
+              const devValImportacao = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
+              const fat = fatBrutoImportacao - devValImportacao;
               const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
               const pesoCompraRaw = colPesoCompra !== -1 ? parseNumericValue(row[colPesoCompra]) : 0;
               const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
