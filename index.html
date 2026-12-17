@@ -5320,14 +5320,15 @@
       mostrarAvisoSistema('Gerando o PDF do painel... isso pode levar alguns segundos.', 'PDF Compras');
       const opt = {
         margin: 0.3,
-        filename: 'Relatorio_Compras_Estoque_Superaco.pdf',
+        filename: (() => { const aba = document.querySelector('.nav-tab.active'); const nomeAba = aba ? aba.id.replace('tab-', '') : 'painel'; return `Relatorio_${nomeAba}_${new Date().toISOString().slice(0, 10)}.pdf`; })(),
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#0B0F17', logging: false },
+        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: document.body.classList.contains('modo-claro') ? '#EEF2F7' : '#0B0F17', logging: false },
         jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' },
         pagebreak: { mode: ['css', 'legacy'] }
       };
       try {
         await html2pdf().set(opt).from(element).save();
+        fecharAvisoSistema();
       } catch (err) {
         console.error('Erro ao gerar PDF:', err);
         mostrarAvisoSistema('Não consegui gerar o PDF: ' + err.message + '\n\nAlternativa: aperte Ctrl+P e escolha "Salvar como PDF".', 'PDF Compras');
