@@ -5311,16 +5311,27 @@
       XLSX.writeFile(wb, 'Baixo_Giro_Compras.xlsx');
     }
 
-    function generatePDFReport() {
+    async function generatePDFReport() {
       const element = document.getElementById('pdf-report-area');
+      if (typeof html2pdf === 'undefined') {
+        mostrarAvisoSistema('A biblioteca de PDF não carregou. Verifique a internet e recarregue a página com Ctrl+F5.', 'PDF Compras');
+        return;
+      }
+      mostrarAvisoSistema('Gerando o PDF do painel... isso pode levar alguns segundos.', 'PDF Compras');
       const opt = {
         margin: 0.3,
         filename: 'Relatorio_Compras_Estoque_Superaco.pdf',
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0B0F17' },
-        jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
+        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#0B0F17', logging: false },
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' },
+        pagebreak: { mode: ['css', 'legacy'] }
       };
-      html2pdf().set(opt).from(element).save();
+      try {
+        await html2pdf().set(opt).from(element).save();
+      } catch (err) {
+        console.error('Erro ao gerar PDF:', err);
+        mostrarAvisoSistema('Não consegui gerar o PDF: ' + err.message + '\n\nAlternativa: aperte Ctrl+P e escolha "Salvar como PDF".', 'PDF Compras');
+      }
     }
 
     // =========================================================================
