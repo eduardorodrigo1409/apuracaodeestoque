@@ -292,6 +292,10 @@
             <i class="fa-solid fa-code-compare text-sm"></i>
             <span>Comparar</span>
           </button>
+          <button type="button" onclick="mostrarAvisosUltimaImportacao()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow-lg" title="Rever os avisos da última importação de planilhas">
+            <i class="fa-solid fa-triangle-exclamation text-sm"></i>
+            <span>Avisos</span>
+          </button>
           <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold cursor-pointer transition flex items-center gap-1.5 shadow-lg" title="Restaura os dados a partir de um arquivo de backup JSON">
             <i class="fa-solid fa-upload text-sm"></i>
             <span>Restaurar Backup</span>
@@ -4091,6 +4095,16 @@
         .sort((a, b) => Math.abs(b.variacao) - Math.abs(a.variacao));
     }
 
+    function mostrarAvisosUltimaImportacao() {
+      let salvo = null;
+      try { salvo = JSON.parse(localStorage.getItem('apuracao-avisos-importacao') || 'null'); } catch (e) { salvo = null; }
+      if (!salvo || !salvo.texto) {
+        mostrarAvisoSistema('Ainda não há avisos guardados. Eles aparecem aqui depois da próxima importação de planilhas.', 'Avisos da importação');
+        return;
+      }
+      mostrarAvisoSistema(salvo.texto, 'Avisos da última importação' + (salvo.data ? ` (${salvo.data})` : ''));
+    }
+
     function avaliarImportacaoPlanilhas(stats, produtos) {
       const lista = Array.isArray(produtos) ? produtos : [];
       const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
@@ -4128,7 +4142,12 @@
         `Linhas lidas: ${stats.totalLinhasLidas} • Produtos únicos: ${lista.length}`
       ].join('\n');
 
-      return { alertas, resumo, semCodigo: semCodigo.length, semPeso: semPeso.length };
+      const semPesoCompleto = semPeso.map(p => {
+        const cod = parseInt(p.Código || p.codigo) || 0;
+        const nome = String(p.Produto || p.produto || '');
+        return cod > 0 ? `${cod} - ${nome}` : nome;
+      });
+      return { alertas, resumo, semCodigo: semCodigo.length, semPeso: semPeso.length, semPesoCompleto };
     }
 
     // Detecta as colunas de uma linha de cabeçalho das planilhas do Sankhya.
@@ -4390,6 +4409,18 @@
           colunasFaltando: ['estoque', 'faturamento', 'quantidade']
             .filter(coluna => !statsImportacao.colunasEncontradas.has(coluna))
         }, listaFinal);
+
+        try {
+          const textoAvisos = avaliacao.resumo +
+            (avaliacao.alertas.length > 0 ? '\n\nAtenção:\n' + avaliacao.alertas.map(a => `• ${a}`).join('\n') : '\n\nSem avisos nesta importação.') +
+            (avaliacao.semPesoCompleto && avaliacao.semPesoCompleto.length > 5
+              ? '\n\nProdutos sem peso unitário conhecido (lista completa):\n' + avaliacao.semPesoCompleto.map(e => `  • ${e}`).join('\n')
+              : '');
+          localStorage.setItem('apuracao-avisos-importacao', JSON.stringify({
+            data: new Date().toLocaleString('pt-BR'),
+            texto: textoAvisos
+          }));
+        } catch (e) { /* avisos são só para consulta; não bloqueiam a importação */ }
 
         if (avaliacao.alertas.length > 0) {
           const continuar = await mostrarConfirmacaoSistema(
