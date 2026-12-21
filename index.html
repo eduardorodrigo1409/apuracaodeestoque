@@ -1666,11 +1666,6 @@
       if (gNorm.includes('DISCO') || pNorm.includes('DISCO')) return true;
       if (gNorm.includes('DOBRADICA') || pNorm.includes('DOBRADICA')) return true;
       if (gNorm.includes('TELHA') || pNorm.includes('TELHA ')) return true;
-      // Regra de Edu (2026-12-21): tela, coluna e sapata são vendidas na
-      // unidade, não em peso — mostrar UN no estoque e nos cálculos.
-      if (/\bTELAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
-      if (/\bCOLUNAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
-      if (/\bSAPATAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
       return false;
     }
 
@@ -1719,6 +1714,14 @@
       return gNorm.includes('TUBO INDUSTRIAL') || pNorm.includes('TUBO INDUSTRIAL');
     }
 
+    // Tela, coluna e sapata: saldo vem em kg, mas são vendidas na unidade.
+    // Regra de Edu (2026-12-21): puxar o saldo em quantidade (un) como
+    // número principal, com o peso embaixo.
+    function isTelaColunaSapata(grupo = '', produto = '') {
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      return /\bTELAS?\b/.test(combinado) || /\bCOLUNAS?\b/.test(combinado) || /\bSAPATAS?\b/.test(combinado);
+    }
+
     function isItemQuilo(p) {
       if (!p) return false;
       const cod = parseInt(p.Código || p.codigo) || 0;
@@ -1733,6 +1736,7 @@
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
       const unNorm = normalizeText(p.Unidade || p.un || '');
       if (unNorm === 'KG' || unNorm === 'QUILO' || unNorm === 'ONU') return true;
+      if (isTelaColunaSapata(gNorm, pNorm)) return true;
       if (isTuboIndustrial(gNorm, pNorm)) return true;
       return false;
     }
@@ -2896,6 +2900,9 @@
         if (isItemQuilo(raw)) {
           if (pu !== null && pu > 0 && est !== 0) {
             const estUn = Math.round(est / pu);
+            if (isTelaColunaSapata(raw.Grupo, raw.Produto)) {
+              return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(estUn, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est)}</div></div>`;
+            }
             return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
           }
           return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
@@ -3755,6 +3762,9 @@
         const pu = getPesoUnitarioKg(p);
         if (pu !== null && pu > 0) {
           const estUn = est !== 0 ? Math.round(est / pu) : 0;
+          if (isTelaColunaSapata(p.Grupo, p.Produto)) {
+            return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(estUn, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est)}</div></div>`;
+          }
           return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
         }
       }
@@ -3763,6 +3773,10 @@
 
     function formatQtdDisponivelExport(p) {
       const est = Number(p.Estoque) || 0;
+      if (isTelaColunaSapata(p.Grupo, p.Produto)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0) return Math.round(est / pu);
+      }
       if (isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isTuboIndustrial(p.Grupo, p.Produto) || isItemQuilo(p)) {
         return Number(est.toFixed(3));
       }
