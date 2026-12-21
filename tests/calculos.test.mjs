@@ -737,6 +737,9 @@ describe('avaliarImportacaoPlanilhas', () => {
     const un = { Código: 2246, Produto: 'ARRUELA LISA 1/4 ZINCADA', Grupo: 'PARAFUSOS', UnidadeEstoque: 'UN', Quantidade: 0, 'Peso (kg)': 0 };
     const concertina = { Código: 485, Produto: 'CONCERTINA SB DUPLA GALV 300MM', Grupo: 'TELAS AGROPECUARIAS', UnidadeEstoque: 'UN', Quantidade: 0, 'Peso (kg)': 0 };
     const kg = { ...produtoSemPeso, UnidadeEstoque: 'KG' };
+    // 982 só vem no giro, sem UnidadeEstoque: sai pelo nome PARAFUSO.
+    const parafusoGiro = { Código: 982, Produto: 'PARAFUSO AUTOBROCANTE 12 X 3/4" DETONI', Grupo: 'PARAFUSOS', Quantidade: 0, 'Peso (kg)': 0 };
+    assert.equal(api.itemSemPesoEsperado(parafusoGiro), true);
     assert.equal(api.itemSemPesoEsperado(un), true);
     assert.equal(api.itemSemPesoEsperado(kg), false);
     const r = api.avaliarImportacaoPlanilhas(statsBase, [un, concertina, kg]);

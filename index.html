@@ -1685,7 +1685,10 @@
       // unitário a cobrar — regra do Edu em 21/12/2026.
       if (normalizeText(p.UnidadeEstoque || '') === 'UN') return true;
       const combinado = `${normalizeText(p.Grupo || p.grupo || '')} ${normalizeText(p.Produto || p.produto || '')}`.replace(/[-_]/g, ' ');
-      return combinado.includes('FIO MAQUINA') || combinado.includes('VERGALHAO') || combinado.includes('SUCATA');
+      return combinado.includes('FIO MAQUINA') || combinado.includes('VERGALHAO') || combinado.includes('SUCATA')
+        // Parafuso é item em UN; o 982 só vem no giro (sem linha no estoque),
+        // então não tem UnidadeEstoque para a regra acima pegar.
+        || combinado.includes('PARAFUSO');
     }
 
     function isTuboIndustrial(grupo, produto = '') {
