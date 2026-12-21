@@ -1666,6 +1666,11 @@
       if (gNorm.includes('DISCO') || pNorm.includes('DISCO')) return true;
       if (gNorm.includes('DOBRADICA') || pNorm.includes('DOBRADICA')) return true;
       if (gNorm.includes('TELHA') || pNorm.includes('TELHA ')) return true;
+      // Regra de Edu (2026-12-21): tela, coluna e sapata são vendidas na
+      // unidade, não em peso — mostrar UN no estoque e nos cálculos.
+      if (/\bTELAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
+      if (/\bCOLUNAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
+      if (/\bSAPATAS?\b/.test(`${gNorm} ${pNorm}`)) return true;
       return false;
     }
 
@@ -1728,8 +1733,6 @@
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
       const unNorm = normalizeText(p.Unidade || p.un || '');
       if (unNorm === 'KG' || unNorm === 'QUILO' || unNorm === 'ONU') return true;
-      if (gNorm.includes('TELAS') || pNorm.includes('TELA ')) return true;
-      if (gNorm.includes('COLUNAS') || pNorm.includes('COLUNA ')) return true;
       if (isTuboIndustrial(gNorm, pNorm)) return true;
       return false;
     }

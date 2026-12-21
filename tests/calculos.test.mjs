@@ -462,6 +462,12 @@ describe('isItemQuilo', () => {
     api.__setPesosUnitariosCustom({ 900012: 2.5 });
     assert.equal(api.isItemQuilo({ Código: 900012, Produto: 'PEÇA ESPECIAL', Grupo: 'GERAL', Unidade: 'UN' }), true);
   });
+  it('tela, coluna e sapata são unidade, não kg (regra de Edu 2026-12-21)', () => {
+    assert.equal(api.isItemQuilo({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Unidade: 'UN' }), false);
+    assert.equal(api.isItemQuilo({ Código: 1601, Produto: 'TELA CONCRETO 5.0MM - Q196', Grupo: 'TELAS', Unidade: 'UN' }), false);
+    assert.equal(api.isItemQuilo({ Código: 1498, Produto: 'SAPATA PRONTA 10.0MM 80X80 MALHA (20X20)', Grupo: 'SAPATAS', Unidade: 'UN' }), false);
+    assert.equal(api.isGrupoSempreUnidade('COLUNAS', 'COLUNA 10.0MM (7X14)', 477), true);
+  });
   it('null/undefined retorna false', () => {
     assert.equal(api.isItemQuilo(null), false);
     assert.equal(api.isItemQuilo(undefined), false);
