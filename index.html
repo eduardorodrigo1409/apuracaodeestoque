@@ -1681,6 +1681,9 @@
     // continua zero nos cálculos, como ele definiu.
     function itemSemPesoEsperado(p) {
       if (!p) return false;
+      // Item vendido em unidade (coluna Unidade do estoque) não tem peso
+      // unitário a cobrar — regra do Edu em 21/12/2026.
+      if (normalizeText(p.UnidadeEstoque || '') === 'UN') return true;
       const combinado = `${normalizeText(p.Grupo || p.grupo || '')} ${normalizeText(p.Produto || p.produto || '')}`.replace(/[-_]/g, ' ');
       return combinado.includes('FIO MAQUINA') || combinado.includes('VERGALHAO') || combinado.includes('SUCATA');
     }
@@ -4168,7 +4171,7 @@
       const col = {
         colCod: -1, colProd: -1, colGrupo: -1, colFat: -1, colQtd: -1, colCompraVal: -1,
         colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colCusto: -1,
-        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1
+        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1, colUnidade: -1
       };
       (row || []).forEach((cell, c) => {
         const val = normalizeText(cell).toLowerCase();
@@ -4204,6 +4207,8 @@
         }
 
         if ((val === 'local' || val.includes('descr. local')) && !val.includes('cod') && col.colLocal === -1) col.colLocal = c;
+
+        if ((val === 'unidade' || val === 'unid' || val === 'un.') && col.colUnidade === -1) col.colUnidade = c;
 
         if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) col.colEstoque = c;
         else if ((val === 'estoque' || val === 'saldo' || val === 'estoque atual') && col.colEstoque === -1) col.colEstoque = c;
@@ -4257,7 +4262,7 @@
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
             let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
-            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1;
+            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1, colUnidade = -1;
             let headerRowIdx = -1;
 
             for (let r = 0; r < Math.min(40, rawRows.length); r++) {
@@ -4266,7 +4271,7 @@
               const col = detectarColunasPlanilha(row);
               ({ colCod, colProd, colGrupo, colFat, colQtd, colCompraVal, colPeso, colPesoCompra,
                  colPesoUnit, colEstoque, colCusto, colCustoVenda, colCMV, colValorEstoque,
-                 colLocal, colCompraQtd, colDevQtd, colDevVal } = col);
+                 colLocal, colCompraQtd, colDevQtd, colDevVal, colUnidade } = col);
               if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;
@@ -4337,6 +4342,7 @@
 
               const localEstoque = (colLocal !== -1 && colEstoque !== -1)
                 ? normalizeText(row[colLocal]) : '';
+              const unidadeEstoque = colUnidade !== -1 ? normalizeText(row[colUnidade]) : '';
               const key = cod > 0 ? `COD_${cod}` : lowerNome;
               totalLinhasLidas++;
               // Repetição na mesma aba é duplicidade; entre abas/arquivos é a
@@ -4363,6 +4369,7 @@
                   CustoVenda: custoVenda || cmvUnit,
                   CMVUnit: cmvUnit || custoVenda,
                   ValorEstoque: valEst,
+                  UnidadeEstoque: unidadeEstoque,
                   _estoquePorLocal: localEstoque ? { [localEstoque]: { estoque: est, valor: valEst } } : {}
                 };
               } else {
@@ -4380,6 +4387,7 @@
                 if (pesoUnitSankhya > 0) itemMap[key].PesoUnitarioSankhya = pesoUnitSankhya;
 
                 if (grupo && grupo !== 'GERAL' && itemMap[key].Grupo === 'GERAL') itemMap[key].Grupo = grupo;
+                if (unidadeEstoque && !itemMap[key].UnidadeEstoque) itemMap[key].UnidadeEstoque = unidadeEstoque;
                 if (custoVenda > 0) itemMap[key].CustoVenda = custoVenda;
                 if (cmvUnit > 0) itemMap[key].CMVUnit = cmvUnit;
 

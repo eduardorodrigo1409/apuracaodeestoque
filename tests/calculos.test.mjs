@@ -733,6 +733,17 @@ describe('avaliarImportacaoPlanilhas', () => {
     assert.deepEqual(r.semPesoCompleto, ['900023 - ITEM SEM PESO']);
   });
 
+  it('item em UN fica fora do aviso de sem peso; item em KG continua', () => {
+    const un = { Código: 2246, Produto: 'ARRUELA LISA 1/4 ZINCADA', Grupo: 'PARAFUSOS', UnidadeEstoque: 'UN', Quantidade: 0, 'Peso (kg)': 0 };
+    const concertina = { Código: 485, Produto: 'CONCERTINA SB DUPLA GALV 300MM', Grupo: 'TELAS AGROPECUARIAS', UnidadeEstoque: 'UN', Quantidade: 0, 'Peso (kg)': 0 };
+    const kg = { ...produtoSemPeso, UnidadeEstoque: 'KG' };
+    assert.equal(api.itemSemPesoEsperado(un), true);
+    assert.equal(api.itemSemPesoEsperado(kg), false);
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [un, concertina, kg]);
+    assert.equal(r.semPeso, 1);
+    assert.deepEqual(r.semPesoCompleto, ['900023 - ITEM SEM PESO']);
+  });
+
   it('exemplos de sem peso são limitados a 5', () => {
     const muitos = Array.from({ length: 7 }, (_, i) => ({
       Código: 910000 + i, Produto: `SEM PESO ${i}`, Grupo: 'GERAL', Quantidade: 0, 'Peso (kg)': 0,
@@ -911,6 +922,7 @@ describe('detectarColunasPlanilha', () => {
     assert.equal(header[col.colEstoque], 'Disponível');
     assert.equal(header[col.colCusto], 'Custo da posição');
     assert.equal(header[col.colValorEstoque], 'Valor estoque');
+    assert.equal(header[col.colUnidade], 'Unidade');
   });
 
   it('ranking de vendas: faturamento, quantidade, peso, CMV e custo médio', () => {
