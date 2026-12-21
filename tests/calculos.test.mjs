@@ -477,6 +477,12 @@ describe('isItemQuilo', () => {
     assert.equal(api.quantidadePecasEstoque({ Código: 1953, Produto: 'VERGALHAO CA-60 6.0MM RETO (12M)', Grupo: 'VERGALHAO CA 60', Estoque: 10744.1 }), 3979);
     assert.equal(api.quantidadePecasEstoque({ Código: 2108, Produto: 'VERGALHAO ROLO CA-50 10,0mm', Grupo: 'VERGALHAO BOBINA CA 50', Estoque: 96857 }), null);
     assert.equal(api.quantidadePecasEstoque({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Estoque: 1638 }), null);
+    // tubo industrial/metalon com peso por peça também forma peças
+    assert.equal(api.quantidadePecasEstoque({ Código: 1166, Produto: 'METALON 20X20', Grupo: 'TUBO INDUSTRIAL', Estoque: 693 }), 100);
+    // peso inserido manualmente forma peças automaticamente
+    api.__setPesosUnitariosCustom({ 2108: 92.5 });
+    assert.equal(api.quantidadePecasEstoque({ Código: 2108, Produto: 'VERGALHAO ROLO CA-50 10,0mm', Grupo: 'VERGALHAO BOBINA CA 50', Estoque: 9250 }), 100);
+    api.__setPesosUnitariosCustom({});
   });
   it('null/undefined retorna false', () => {
     assert.equal(api.isItemQuilo(null), false);

@@ -1723,17 +1723,25 @@
       return /\bTELAS?\b/.test(combinado) || /\bCOLUNAS?\b/.test(combinado) || /\bSAPATAS?\b/.test(combinado);
     }
 
-    // Vergalhão reto (barra): quantidade de peças correspondente ao peso
-    // em estoque. Regra de Edu (2026-12-21): mostrar as peças embaixo do peso.
-    // Rolo/bobina e fio-máquina não têm peça, ficam só no peso.
+    // Quantidade de peças correspondente ao peso em estoque, mostrada
+    // embaixo do peso. Regras de Edu (2026-12-21): vergalhão reto sempre;
+    // tubo industrial/metalon com peso por peça conhecido; e qualquer item
+    // em que ele inserir o peso correto manualmente forma as peças
+    // automaticamente. Rolo/bobina e fio-máquina sem peso manual não têm
+    // peça. Tela/coluna/sapata já mostram a quantidade como número principal.
     function quantidadePecasEstoque(p) {
       if (!p) return null;
-      const combinado = `${normalizeText(p.Grupo || p.grupo || '')} ${normalizeText(p.Produto || p.produto || '')}`.replace(/[-_]/g, ' ');
-      if (!combinado.includes('VERGALHAO') || !combinado.includes('RETO')) return null;
-      if (combinado.includes('ROLO') || combinado.includes('BOBINA')) return null;
+      const grupo = p.Grupo || p.grupo || '';
+      const produto = p.Produto || p.produto || '';
+      if (isTelaColunaSapata(grupo, produto)) return null;
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       const info = getPesoUnitarioInfo(p);
       if (!info.pesoUnit || info.pesoUnit <= 0) return null;
       if (!['TABELA_AUDITADA', 'MANUAL', 'SANKHYA'].includes(info.origem)) return null;
+      const ehVergalhaoReto = combinado.includes('VERGALHAO') && combinado.includes('RETO')
+        && !combinado.includes('ROLO') && !combinado.includes('BOBINA');
+      const ehTuboIndustrial = isTuboIndustrial(grupo, produto);
+      if (!ehVergalhaoReto && !ehTuboIndustrial && info.origem !== 'MANUAL') return null;
       const est = Number(p.Estoque) || 0;
       return est !== 0 ? Math.round(est / info.pesoUnit) : 0;
     }
