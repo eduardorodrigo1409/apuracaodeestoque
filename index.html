@@ -1675,6 +1675,16 @@
       );
     }
 
+    // Fio-máquina, vergalhões (rolo e reto cortado) e sucata de fato não têm
+    // peso unitário cadastrado — confirmado pelo Edu em 21/12/2026. Ficam fora
+    // da lista de avisos de "sem peso unitário" da importação; o peso deles
+    // continua zero nos cálculos, como ele definiu.
+    function itemSemPesoEsperado(p) {
+      if (!p) return false;
+      const combinado = `${normalizeText(p.Grupo || p.grupo || '')} ${normalizeText(p.Produto || p.produto || '')}`.replace(/[-_]/g, ' ');
+      return combinado.includes('FIO MAQUINA') || combinado.includes('VERGALHAO') || combinado.includes('SUCATA');
+    }
+
     function isTuboIndustrial(grupo, produto = '') {
       const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
@@ -4108,7 +4118,7 @@
     function avaliarImportacaoPlanilhas(stats, produtos) {
       const lista = Array.isArray(produtos) ? produtos : [];
       const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
-      const semPeso = lista.filter(p => getPesoUnitarioInfo(p).origem === 'SEM_DADO');
+      const semPeso = lista.filter(p => getPesoUnitarioInfo(p).origem === 'SEM_DADO' && !itemSemPesoEsperado(p));
 
       const alertas = [];
       if (stats.abasIgnoradas.length > 0) {

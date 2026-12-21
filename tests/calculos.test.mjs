@@ -167,6 +167,7 @@ const FUNCOES = [
   'isGrupoSempreUnidade',
   'isGrupoPesoFixo1Kg',
   'isVergalhaoOuFioMaquina',
+  'itemSemPesoEsperado',
   'isTuboIndustrial',
   'isItemQuilo',
   'getPesoUnitarioInfo',
@@ -715,6 +716,21 @@ describe('avaliarImportacaoPlanilhas', () => {
     assert.match(r.alertas.join('\n'), /1 produto\(s\) sem código/);
     assert.match(r.alertas.join('\n'), /2 produto\(s\) sem peso unitário conhecido/);
     assert.match(r.alertas.join('\n'), /900023 - ITEM SEM PESO/);
+  });
+
+  it('fio-máquina, vergalhão e sucata ficam fora do aviso de sem peso', () => {
+    // Itens do print do Edu em 21/12/2026: de fato não têm peso unitário.
+    const esperados = [
+      { Código: 2014, Produto: 'FIO MAQUINA 5.5MM', Grupo: 'FIO MAQUINA', Quantidade: 0, 'Peso (kg)': 0 },
+      { Código: 2108, Produto: 'VERGALHAO ROLO CA-50 - 10,0mm', Grupo: 'VERGALHAO BOBINA CA 50', Quantidade: 0, 'Peso (kg)': 0 },
+      { Código: 2073, Produto: 'VERGALHAO RETO CA-50 - 10,0mm - 0,700m', Grupo: 'VERGALHAO RETO CA 50', Quantidade: 0, 'Peso (kg)': 0 },
+      { Código: 2032, Produto: 'SUCATA 4,2mm', Grupo: 'SUCATA', Quantidade: 0, 'Peso (kg)': 0 },
+    ];
+    for (const p of esperados) assert.equal(api.itemSemPesoEsperado(p), true, p.Produto);
+    assert.equal(api.itemSemPesoEsperado(produtoSemPeso), false);
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [...esperados, produtoSemPeso]);
+    assert.equal(r.semPeso, 1);
+    assert.deepEqual(r.semPesoCompleto, ['900023 - ITEM SEM PESO']);
   });
 
   it('exemplos de sem peso são limitados a 5', () => {
