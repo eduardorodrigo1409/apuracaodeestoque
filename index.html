@@ -1810,11 +1810,41 @@
       return getPesoUnitarioInfo(p).pesoUnit;
     }
 
+    // Peso unitário manual (pedido de Edu em 2026-12-21): campo aberto na
+    // coluna quando não há peso, para ele inserir. Salva nos pesos custom
+    // (local + Firebase) e recalcula o painel. Apagar o valor remove.
+    function salvarPesoUnitarioManual(cod, valorTexto) {
+      const codeNum = parseInt(cod) || 0;
+      if (codeNum <= 0) return;
+      const texto = String(valorTexto || '').trim();
+      if (!texto) {
+        delete pesosUnitariosCustom[codeNum];
+      } else {
+        const valor = parseNumericValue(texto);
+        if (!Number.isFinite(valor) || valor <= 0) {
+          mostrarAvisoSistema('Peso inválido. Digite um número maior que zero, por exemplo 10,809.', 'Peso unitário');
+          aplicarFiltrosBase(false, false);
+          return;
+        }
+        pesosUnitariosCustom[codeNum] = valor;
+      }
+      salvarPesosCustomNoFirebase();
+      aplicarFiltrosBase(false, false);
+    }
+
     function formatPesoUnitario(p) {
       const info = getPesoUnitarioInfo(p);
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if (info.origem === 'MANUAL' && cod > 0) {
+        const valorFmt = info.pesoUnit.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        return `<span class="inline-flex items-center gap-1 justify-end"><input type="text" inputmode="decimal" value="${valorFmt}" title="Peso inserido por você. Edite para corrigir ou apague para remover." onchange="salvarPesoUnitarioManual(${cod}, this.value)" class="w-20 px-1.5 py-0.5 rounded bg-brand-card text-brand-text border border-brand-border text-right font-mono text-xs outline-none focus:border-indigo-400"> kg</span>`;
+      }
       if (info.pesoUnit !== null && Number.isFinite(info.pesoUnit) && info.pesoUnit > 0) {
         const tag = info.origem === 'SANKHYA' ? ' <span class="text-[9px] text-emerald-400/80">(S)</span>' : '';
         return `${info.pesoUnit.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg${tag}`;
+      }
+      if (cod > 0 && info.origem === 'SEM_DADO') {
+        return `<span class="inline-flex items-center gap-1 justify-end"><input type="text" inputmode="decimal" placeholder="inserir" title="Sem peso unitário. Digite o peso em kg e aperte Enter." onchange="salvarPesoUnitarioManual(${cod}, this.value)" class="w-20 px-1.5 py-0.5 rounded bg-brand-card text-brand-text border border-dashed border-brand-border text-right font-mono text-xs outline-none focus:border-indigo-400"> kg</span>`;
       }
       return '-';
     }
