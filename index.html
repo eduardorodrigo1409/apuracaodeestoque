@@ -1536,11 +1536,15 @@
       );
     }
 
-    function isProdutoFabricacaoPropria(produto, grupo = '') {
+    function isProdutoFabricacaoPropria(produto, grupo = '', codigo = 0) {
+      // Regra de Edu (2026-12-21): item 1950 e todas as sapatas são produção
+      // própria e não entram na sugestão de compras / comprar urgente.
+      if (parseInt(codigo) === 1950) return true;
       const pNorm = normalizeText(produto).replace(/[,]/g, '.');
       const gNorm = normalizeText(grupo).replace(/[,]/g, '.');
       const combinado = `${pNorm} ${gNorm}`;
 
+      if (/\bSAPATAS?\b/.test(combinado)) return true;
       if (/\bTELAS?\b/.test(combinado)) return true;
       if (/\bCOLUNAS?\b/.test(combinado) && /\b(8(\.0+)?|10(\.0+)?)\s*MM\b/.test(combinado)) return true;
       return false;
@@ -3299,7 +3303,7 @@
           const cod = parseInt(p.codigo) || 0;
 
           if (isMateriaPrimaItem(cod, p.produto, '')) return;
-          if (isProdutoFabricacaoPropria(p.produto, '')) return;
+          if (isProdutoFabricacaoPropria(p.produto, '', cod)) return;
 
           const key = cod > 0 ? `C_${cod}` : p.produto;
           if (!prodMap[key]) {
@@ -3330,7 +3334,7 @@
         if (cod <= 0) return;
         if (isUsoConsumoIgnorado(cod, itemAtual.Produto, itemAtual.Grupo)) return;
         if (isMateriaPrimaItem(cod, itemAtual.Produto, itemAtual.Grupo)) return;
-        if (isProdutoFabricacaoPropria(itemAtual.Produto, itemAtual.Grupo)) return;
+        if (isProdutoFabricacaoPropria(itemAtual.Produto, itemAtual.Grupo, cod)) return;
         const cVal = Number(itemAtual.ValorCompra) || 0;
         const cQtd = Number(itemAtual.QtdCompra) || 0;
         if (cVal === 0 && cQtd === 0) return;

@@ -389,12 +389,18 @@ describe('isProdutoFabricacaoPropria', () => {
     ['COLUNA PRONTA', '', false], // sem bitola não conta
     ['VERGALHAO CA-50 10MM', '', false],
     ['MALHA POP', 'TELAS', true], // grupo também conta
+    ['SAPATA PRONTA 10.0MM 80X80 MALHA (20X20)', 'SAPATAS', true], // regra de Edu 2026-12-21
+    ['SAPATA PRONTA 8.0MM 50X50 MALHA (10X10)', '', true],
   ];
   for (const [produto, grupo, esperado] of casos) {
     it(`${produto} / ${grupo || '(sem grupo)'} -> ${esperado}`, () => {
       assert.equal(api.isProdutoFabricacaoPropria(produto, grupo), esperado);
     });
   }
+  it('código 1950 é produção própria (regra de Edu 2026-12-21)', () => {
+    assert.equal(api.isProdutoFabricacaoPropria('VERGALHAO CA-60 5.0MM RETO (12M)', 'VERGALHAO CA 60', 1950), true);
+    assert.equal(api.isProdutoFabricacaoPropria('VERGALHAO CA-60 5.0MM RETO (12M)', 'VERGALHAO CA 60', 1951), false);
+  });
 });
 
 // ---------------------------------------------------------------------------
