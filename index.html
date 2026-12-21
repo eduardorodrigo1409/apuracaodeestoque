@@ -1572,6 +1572,7 @@
       362: 9.1, 372: 1.1, 373: 1.4, 376: 1.8, 377: 2.1, 378: 2.45,
       379: 2.8, 2231: 26.0, 380: 3.5, 2232: 32.5, 2233: 35.0, 2229: 37.5,
       381: 4.2, 2230: 43.5, 2089: 0.852, 2098: 1.32, 2103: 1.92, 2185: 2.7,
+      1947: 1.32, 1950: 1.92, 1953: 2.70, // vergalhão CA-60 reto 12m, kg/barra (Referência da planilha antiga)
       934: 0.1, 330: 3.25, 1317: 4.5, 1243: 6.5, 382: 14.0, 984: 15.0,
       2145: 15.2, 2191: 17.2, 124: 13.5, 128: 18.3, 125: 3.5, 121: 6.0,
       127: 9.5, 93: 17.0, 94: 4.26, 90: 7.62, 386: 103.0, 429: 137.0,
@@ -1720,6 +1721,21 @@
     function isTelaColunaSapata(grupo = '', produto = '') {
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       return /\bTELAS?\b/.test(combinado) || /\bCOLUNAS?\b/.test(combinado) || /\bSAPATAS?\b/.test(combinado);
+    }
+
+    // Vergalhão reto (barra): quantidade de peças correspondente ao peso
+    // em estoque. Regra de Edu (2026-12-21): mostrar as peças embaixo do peso.
+    // Rolo/bobina e fio-máquina não têm peça, ficam só no peso.
+    function quantidadePecasEstoque(p) {
+      if (!p) return null;
+      const combinado = `${normalizeText(p.Grupo || p.grupo || '')} ${normalizeText(p.Produto || p.produto || '')}`.replace(/[-_]/g, ' ');
+      if (!combinado.includes('VERGALHAO') || !combinado.includes('RETO')) return null;
+      if (combinado.includes('ROLO') || combinado.includes('BOBINA')) return null;
+      const info = getPesoUnitarioInfo(p);
+      if (!info.pesoUnit || info.pesoUnit <= 0) return null;
+      if (!['TABELA_AUDITADA', 'MANUAL', 'SANKHYA'].includes(info.origem)) return null;
+      const est = Number(p.Estoque) || 0;
+      return est !== 0 ? Math.round(est / info.pesoUnit) : 0;
     }
 
     function isItemQuilo(p) {
@@ -2894,6 +2910,10 @@
       if (raw) {
         const est = Number(raw.Estoque) || 0;
         if (isVergalhaoOuFioMaquina(raw.Grupo, raw.Produto) || isTuboIndustrial(raw.Grupo, raw.Produto)) {
+          const pecas = quantidadePecasEstoque(raw);
+          if (pecas !== null) {
+            return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(pecas, 0)} peças</div></div>`;
+          }
           return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
         }
         const pu = getPesoUnitarioKg(raw);
@@ -3756,6 +3776,10 @@
     function formatQtdDisponivel(p) {
       const est = Number(p.Estoque) || 0;
       if (isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isTuboIndustrial(p.Grupo, p.Produto)) {
+        const pecas = quantidadePecasEstoque(p);
+        if (pecas !== null) {
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(pecas, 0)} peças</div></div>`;
+        }
         return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
       }
       if (isItemQuilo(p)) {

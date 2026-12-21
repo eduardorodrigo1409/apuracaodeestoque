@@ -171,6 +171,7 @@ const FUNCOES = [
   'isTuboIndustrial',
   'isItemQuilo',
   'isTelaColunaSapata',
+  'quantidadePecasEstoque',
   'getPesoUnitarioInfo',
   'getPesoUnitarioKg',
   'getQtdSaidaEfetivaUn',
@@ -470,6 +471,12 @@ describe('isItemQuilo', () => {
     assert.equal(api.isTelaColunaSapata('TUBO INDUSTRIAL', 'TUBO INDUSTRIAL 2 POL'), false);
     // saldo continua em kg internamente; a exibição puxa a quantidade em un
     assert.equal(api.isItemQuilo({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Unidade: 'UN' }), true);
+  });
+  it('vergalhão reto mostra peças embaixo do peso (regra de Edu 2026-12-21)', () => {
+    assert.equal(api.quantidadePecasEstoque({ Código: 1924, Produto: 'VERGALHAO CA-50 10.0MM RETO (12M)', Grupo: 'VERGALHAO CA 50', Estoque: 37250 }), 4967);
+    assert.equal(api.quantidadePecasEstoque({ Código: 1953, Produto: 'VERGALHAO CA-60 6.0MM RETO (12M)', Grupo: 'VERGALHAO CA 60', Estoque: 10744.1 }), 3979);
+    assert.equal(api.quantidadePecasEstoque({ Código: 2108, Produto: 'VERGALHAO ROLO CA-50 10,0mm', Grupo: 'VERGALHAO BOBINA CA 50', Estoque: 96857 }), null);
+    assert.equal(api.quantidadePecasEstoque({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Estoque: 1638 }), null);
   });
   it('null/undefined retorna false', () => {
     assert.equal(api.isItemQuilo(null), false);
