@@ -184,6 +184,7 @@ const FUNCOES = [
   'getFeriadosBrasil',
   'calcularDiasUteisEntreDatas',
   'parseNumericValue',
+  'parsePesoUnitarioManual',
   'avaliarImportacaoPlanilhas',
   'validarArquivoBackup',
   'totaisDaLista',
@@ -268,6 +269,24 @@ describe('parseNumericValue', () => {
   it('"10,25%" é lido como 10.25 (percentual não explode)', () => {
     assert.equal(api.parseNumericValue('10,25%'), 10.25);
   });
+});
+
+// Campo de peso unitário digitado à mão: ponto sozinho é decimal,
+// diferente da planilha, onde "1.234" é milhar.
+describe('parsePesoUnitarioManual', () => {
+  const casos = [
+    ['10.809', 10.809, 'ponto com 3 casas é decimal, não milhar'],
+    ['10,809', 10.809, 'vírgula continua decimal'],
+    ['1.234', 1.234, '1.234 kg, nunca 1234 kg'],
+    ['0.500', 0.5, 'meio quilo com ponto'],
+    ['25', 25, 'inteiro simples'],
+    ['1.234,56', 1234.56, 'milhar com ponto e decimal com vírgula segue o padrão'],
+  ];
+  for (const [entrada, esperado, descricao] of casos) {
+    it(`${descricao}: ${JSON.stringify(entrada)} -> ${esperado}`, () => {
+      assert.equal(api.parsePesoUnitarioManual(entrada), esperado);
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -483,6 +502,11 @@ describe('isItemQuilo', () => {
     api.__setPesosUnitariosCustom({ 2108: 92.5 });
     assert.equal(api.quantidadePecasEstoque({ Código: 2108, Produto: 'VERGALHAO ROLO CA-50 10,0mm', Grupo: 'VERGALHAO BOBINA CA 50', Estoque: 9250 }), 100);
     api.__setPesosUnitariosCustom({});
+  });
+  it('barra roscada é UN, nada de quilo (regra de Edu 2026-12-22)', () => {
+    assert.equal(api.isItemQuilo({ Código: 136, Produto: 'BARRA ROSCADA 3/4X1.00', Grupo: 'PARAFUSOS', Unidade: 'UN' }), false);
+    assert.equal(api.isGrupoSempreUnidade('PARAFUSOS', 'BARRA ROSCADA 1/2X1.00', 130), true);
+    assert.equal(api.isGrupoPesoFixo1Kg('BARRAS', 'BARRA CHATA 1/2', 61), true);
   });
   it('null/undefined retorna false', () => {
     assert.equal(api.isItemQuilo(null), false);

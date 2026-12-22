@@ -1667,6 +1667,8 @@
       if (gNorm.includes('DISCO') || pNorm.includes('DISCO')) return true;
       if (gNorm.includes('DOBRADICA') || pNorm.includes('DOBRADICA')) return true;
       if (gNorm.includes('TELHA') || pNorm.includes('TELHA ')) return true;
+      // Regra de Edu (2026-12-22): todas as barras roscadas são em UN, nada de quilo.
+      if (pNorm.includes('BARRA ROSCADA') || gNorm.includes('BARRA ROSCADA')) return true;
       return false;
     }
 
@@ -1677,6 +1679,7 @@
       if (gNorm.includes('SOLDA') || pNorm.includes('SOLDA') || pNorm.includes('ELETRODO')) return true;
       if (gNorm.includes('BOBINA CA 60') || gNorm.includes('BOBINA CA60') || pNorm.includes('BOBINA CA 60') || pNorm.includes('BOBINA CA60')) return true;
       if (gNorm.includes('ARAME') || pNorm.includes('ARAME ')) return true;
+      if (pNorm.includes('BARRA ROSCADA') || gNorm.includes('BARRA ROSCADA')) return false;
       if (gNorm.includes('BARRA') || pNorm.startsWith('BARRA ')) return true;
       return false;
     }
@@ -1821,6 +1824,18 @@
     // Peso unitário manual (pedido de Edu em 2026-12-21): campo aberto na
     // coluna quando não há peso, para ele inserir. Salva nos pesos custom
     // (local + Firebase) e recalcula o painel. Apagar o valor remove.
+    // Peso unitário digitado à mão: ponto sozinho também é decimal aqui
+    // (Edu, pendente de 2026-12-21). "10.809" = 10,809 kg, nunca 10809 kg,
+    // porque peso unitário não passa de algumas centenas de kg. Só este
+    // campo muda; a leitura das planilhas segue em parseNumericValue.
+    function parsePesoUnitarioManual(valorTexto) {
+      const texto = String(valorTexto || '').trim();
+      if (!texto.includes(',') && (texto.match(/\./g) || []).length === 1) {
+        return parseNumericValue(texto.replace('.', ','));
+      }
+      return parseNumericValue(texto);
+    }
+
     function salvarPesoUnitarioManual(cod, valorTexto) {
       const codeNum = parseInt(cod) || 0;
       if (codeNum <= 0) return;
@@ -1828,7 +1843,7 @@
       if (!texto) {
         delete pesosUnitariosCustom[codeNum];
       } else {
-        const valor = parseNumericValue(texto);
+        const valor = parsePesoUnitarioManual(texto);
         if (!Number.isFinite(valor) || valor <= 0) {
           mostrarAvisoSistema('Peso inválido. Digite um número maior que zero, por exemplo 10,809.', 'Peso unitário');
           aplicarFiltrosBase(false, false);
