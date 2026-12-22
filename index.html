@@ -1778,7 +1778,10 @@
       return combinado.includes('FIO MAQUINA') || combinado.includes('VERGALHAO') || combinado.includes('SUCATA')
         // Parafuso é item em UN; o 982 só vem no giro (sem linha no estoque),
         // então não tem UnidadeEstoque para a regra acima pegar.
-        || combinado.includes('PARAFUSO');
+        || combinado.includes('PARAFUSO')
+        // Porca também é item em UN, igual ao parafuso; a 2256 sobrou no
+        // aviso da importação de 22/12/2026 (Edu aprovou tirar).
+        || combinado.includes('PORCA');
     }
 
     function isTuboIndustrial(grupo, produto = '') {
@@ -4448,6 +4451,26 @@
       return 'outra';
     }
 
+    // Código repetido na mesma aba em LOCAL diferente é normal (bobina em
+    // Semi Acabado + Galpão, regra do Edu de separar por local) e não deve
+    // alertar; repetição no mesmo local, ou sem local informado (giro), é
+    // duplicidade e continua alertando (Edu, 22/12/2026). O mapa guarda,
+    // por chave, o conjunto de locais já vistos na aba.
+    function registrarChaveImportacao(mapa, chave, local) {
+      const localNorm = normalizeText(local || '');
+      const locais = mapa.get(chave);
+      if (!locais) {
+        mapa.set(chave, new Set([localNorm]));
+        return 'novo';
+      }
+      if (localNorm && !locais.has(localNorm) && !locais.has('')) {
+        locais.add(localNorm);
+        return 'outro-local';
+      }
+      locais.add(localNorm);
+      return 'duplicado';
+    }
+
     function avaliarImportacaoPlanilhas(stats, produtos) {
       const lista = Array.isArray(produtos) ? produtos : [];
       const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
@@ -4683,7 +4706,7 @@
             if (colEstoque !== -1) statsImportacao.colunasEncontradas.add('estoque');
             if (colFat !== -1) statsImportacao.colunasEncontradas.add('faturamento');
             if (colQtd !== -1) statsImportacao.colunasEncontradas.add('quantidade');
-            const chavesNestaAba = new Set();
+            const chavesNestaAba = new Map();
 
             if (colLocal !== -1 && colCusto === -1 && rawRows[headerRowIdx] && rawRows[headerRowIdx].length > 12) {
               colCusto = 12;
@@ -4760,10 +4783,13 @@
               const unidadeEstoque = colUnidade !== -1 ? normalizeText(row[colUnidade]) : '';
               const key = cod > 0 ? `COD_${cod}` : lowerNome;
               totalLinhasLidas++;
-              // Repetição na mesma aba é duplicidade; entre abas/arquivos é a
+              // Repetição na mesma aba é duplicidade, salvo o mesmo produto
+              // em outro local do estoque (bobina Semi Acabado + Galpão),
+              // que é normal e separado por local; entre abas/arquivos é a
               // mescla normal de estoque + giro e não gera alerta.
-              if (chavesNestaAba.has(key)) statsImportacao.duplicadosMesclados++;
-              else chavesNestaAba.add(key);
+              if (registrarChaveImportacao(chavesNestaAba, key, localEstoque) === 'duplicado') {
+                statsImportacao.duplicadosMesclados++;
+              }
 
               if (!itemMap[key]) {
                 itemMap[key] = {

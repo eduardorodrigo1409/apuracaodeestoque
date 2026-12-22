@@ -208,6 +208,8 @@ const FUNCOES = [
   // Itens 2 e 6 confirmados em 2026-12-22
   'calcularValoresLiquidosImportacao',
   'calcularEstoqueAtualPlanejamento',
+  // Ajustes nos avisos aprovados em 2026-12-22
+  'registrarChaveImportacao',
 ];
 
 const codigoExtraido = [
@@ -1407,5 +1409,65 @@ describe('calcularEstoqueAtualPlanejamento (item 6)', () => {
       api.quantidadePecasEstoque({ Código: 136, Grupo: 'PARAFUSOS', Produto: 'BARRA ROSCADA 3/4X1.00', Estoque: 14 }),
       null
     );
+  });
+});
+
+// Ajustes nos avisos (Edu, 22/12/2026): porca fora do aviso de sem peso e
+// código repetido em outro local sem alerta de duplicado.
+describe('avisos da importação — porca e código repetido por local', () => {
+  const statsBase = {
+    arquivos: ['GIRO DE PRODUTOS.xls', 'ESTOQUE.xlsx'],
+    abasLidas: ['GIRO DE PRODUTOS.xls / new sheet', 'ESTOQUE.xlsx / Estoque e Custo'],
+    abasIgnoradas: [], totalLinhasLidas: 793, duplicadosMesclados: 0, colunasFaltando: [],
+  };
+
+  it('porca 2256 fica fora do aviso de sem peso, mesmo sem UnidadeEstoque', () => {
+    const porca = { Código: 2256, Produto: 'PORCA SX UNC 3/8 CHV 9/16 ZINCADA', Grupo: 'PARAFUSOS', Quantidade: 0, 'Peso (kg)': 0 };
+    assert.equal(api.itemSemPesoEsperado(porca), true);
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [porca]);
+    assert.equal(r.semPeso, 0);
+    assert.equal(r.alertas.length, 0);
+  });
+
+  it('item em KG sem peso continua avisando', () => {
+    const kg = { Código: 900023, Produto: 'ITEM SEM PESO', Grupo: 'GERAL', UnidadeEstoque: 'KG', Quantidade: 0, 'Peso (kg)': 0 };
+    assert.equal(api.itemSemPesoEsperado(kg), false);
+    const r = api.avaliarImportacaoPlanilhas(statsBase, [kg]);
+    assert.equal(r.semPeso, 1);
+  });
+
+  it('chave repetida em outro local não conta duplicado (bobina Semi Acabado + Galpão)', () => {
+    const mapa = new Map();
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1992', 'SEMI ACABADO EM BOBINA'), 'novo');
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1992', 'GALPAO'), 'outro-local');
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1954', 'MATERIA-PRIMA'), 'novo');
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1954', 'GALPÃO'), 'outro-local');
+  });
+
+  it('chave repetida no mesmo local conta duplicado', () => {
+    const mapa = new Map();
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1992', 'GALPAO'), 'novo');
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1992', 'GALPÃO'), 'duplicado');
+  });
+
+  it('chave repetida sem local informado conta duplicado (giro)', () => {
+    const mapa = new Map();
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1601', ''), 'novo');
+    assert.equal(api.registrarChaveImportacao(mapa, 'COD_1601', ''), 'duplicado');
+    // Sem local numa das ocorrências não dá pra provar que é outro local.
+    const mapa2 = new Map();
+    assert.equal(api.registrarChaveImportacao(mapa2, 'COD_1601', ''), 'novo');
+    assert.equal(api.registrarChaveImportacao(mapa2, 'COD_1601', 'GALPAO'), 'duplicado');
+  });
+
+  it('sequência Semi Acabado → Galpão → Galpão conta só 1 duplicado', () => {
+    const mapa = new Map();
+    const resultados = [
+      api.registrarChaveImportacao(mapa, 'COD_1993', 'SEMI ACABADO EM BOBINA'),
+      api.registrarChaveImportacao(mapa, 'COD_1993', 'GALPAO'),
+      api.registrarChaveImportacao(mapa, 'COD_1993', 'GALPAO'),
+    ];
+    assert.deepEqual(resultados, ['novo', 'outro-local', 'duplicado']);
+    assert.equal(resultados.filter((r) => r === 'duplicado').length, 1);
   });
 });
