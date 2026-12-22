@@ -1806,6 +1806,9 @@
       const grupo = p.Grupo || p.grupo || '';
       const produto = p.Produto || p.produto || '';
       if (isTelaColunaSapata(grupo, produto)) return null;
+      // Item sempre-unidade (barra roscada, tinta, fechadura...): o saldo já
+      // vem em UN, peso manual é só informação — nunca dividir (Edu, 2026-12-22).
+      if (isGrupoSempreUnidade(grupo, produto, p.Código || p.codigo || 0)) return null;
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       const info = getPesoUnitarioInfo(p);
       if (!info.pesoUnit || info.pesoUnit <= 0) return null;
@@ -3538,6 +3541,22 @@
       mostrarToastCompra(`Cotação exportada com ${itensExportar.length} ${itensExportar.length === 1 ? 'item' : 'itens'}.`);
     }
 
+    // Estoque atual do Planejamento na unidade do histórico. Tela/coluna/
+    // sapata: saldo vem em peso, divide pelo peso unitário (coluna 481:
+    // 1.638 kg / 10,809 = 152 un). Item sempre-unidade (barra roscada,
+    // tinta, fechadura, disco, telha, treliça...): saldo já vem em UN e
+    // NUNCA divide, mesmo com peso manual — peso é só informação
+    // (regra de Edu em 2026-12-22; ex.: barra roscada 136, 14 un = 14 un).
+    function calcularEstoqueAtualPlanejamento(rawEst, unHistorico, puItem, grupo, produto, codigo, isKgDireto) {
+      const saldo = Number(rawEst) || 0;
+      const pu = Number(puItem) || 0;
+      const dividePeloPeso = !isKgDireto
+        && String(unHistorico || '').trim().toLowerCase() === 'un'
+        && pu > 0
+        && !isGrupoSempreUnidade(grupo, produto, codigo);
+      return dividePeloPeso ? saldo / pu : saldo;
+    }
+
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
       const estoqueMap = {};
       (rawProducts || []).forEach(p => {
@@ -3629,18 +3648,15 @@
           const prodAtualObj = (p.codigo > 0 && allProductsByCode[p.codigo]) ? allProductsByCode[p.codigo] : null;
           const isKgDireto = isVergalhaoOuFioMaquina(prodAtualObj ? prodAtualObj.Grupo : '', p.produto) || isTuboIndustrial(prodAtualObj ? prodAtualObj.Grupo : '', p.produto);
           const puItem = prodAtualObj ? getPesoUnitarioKg(prodAtualObj) : (PESOS_UNITARIOS_POR_CODIGO[p.codigo] || null);
-          const itemTemPesoUnit = puItem !== null && Number(puItem) > 0;
-          const isUnidadeItem = !isKgDireto && String(p.un || '').trim().toLowerCase() === 'un' && itemTemPesoUnit;
 
           const rawEst = (p.codigo > 0 && estoqueMap[p.codigo] !== undefined) ? estoqueMap[p.codigo] : null;
 
           if (rawEst !== null) {
             hasEstoqueAtual = true;
-            if (isUnidadeItem) {
-              estoqueAtual = Number(rawEst) / Number(puItem);
-            } else {
-              estoqueAtual = Number(rawEst);
-            }
+            estoqueAtual = calcularEstoqueAtualPlanejamento(
+              rawEst, p.un, puItem,
+              prodAtualObj ? prodAtualObj.Grupo : '', p.produto, p.codigo, isKgDireto
+            );
           }
 
           const coberturaDiasHist = (hasEstoqueAtual && mediaQtdMes > 0)
@@ -4266,7 +4282,7 @@
           const prod = p.Produto || p.produto;
           const grp = p.Grupo || p.grupo;
           if (isUsoConsumoIgnorado(cod, prod, grp)) return false;
-          const temCompra = (p.ValorCompra || 0) > 0 || (p.QtdCompra || 0) > 0;
+          const temCompra = (p.ValorCompra || 0) !== 0 || (p.QtdCompra || 0) !== 0;
           const temVendaOuDevolucao = (p.Faturamento || 0) !== 0 || (p.Quantidade || 0) !== 0 || (p['Peso (kg)'] || 0) !== 0;
           if (!temCompra && !temVendaOuDevolucao && !incluirSucataBobina && isSucataOuBobinaCA60(grp, prod)) return false;
           const temEstoque = (p.Estoque || 0) !== 0;
@@ -4507,7 +4523,7 @@
       const col = {
         colCod: -1, colProd: -1, colGrupo: -1, colFat: -1, colQtd: -1, colCompraVal: -1,
         colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colCusto: -1,
-        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1, colUnidade: -1
+        colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1, colDevPeso: -1, colDevCompraVal: -1, colDevCompraQtd: -1, colDevCompraPeso: -1, colUnidade: -1
       };
       (row || []).forEach((cell, c) => {
         const val = normalizeText(cell).toLowerCase();
@@ -4524,6 +4540,10 @@
           if (col.colCompraVal === -1) col.colCompraVal = c;
         } else if ((val.includes('qtd. neg. compras') || val.includes('qtd neg compras') || val.includes('qtd compras')) && !ehDev) {
           if (col.colCompraQtd === -1) col.colCompraQtd = c;
+        } else if (val.includes('qtd. neg. dev') && val.includes('compra')) {
+          if (col.colDevCompraQtd === -1) col.colDevCompraQtd = c;
+        } else if ((val.includes('vlr. dev. compras') || val.includes('vlr dev compras') || val.includes('valor dev. compras')) && ehDev) {
+          if (col.colDevCompraVal === -1) col.colDevCompraVal = c;
         } else if (val.includes('qtd. neg. dev') && val.includes('venda')) {
           if (col.colDevQtd === -1) col.colDevQtd = c;
         } else if ((val.includes('vlr. dev. vendas') || val.includes('vlr dev vendas') || val.includes('valor dev. vendas')) && ehDev) {
@@ -4536,6 +4556,10 @@
 
         if (val.includes('peso unit') || val.includes('peso_unit') || val.includes('pesounit') || val.includes('peso medio') || val.includes('peso med')) {
           if (col.colPesoUnit === -1) col.colPesoUnit = c;
+        } else if ((val.includes('peso liq. dev. compras') || val.includes('peso liq dev compras')) && ehDev) {
+          if (col.colDevCompraPeso === -1) col.colDevCompraPeso = c;
+        } else if ((val.includes('peso liq. dev. vendas') || val.includes('peso liq dev vendas')) && ehDev) {
+          if (col.colDevPeso === -1) col.colDevPeso = c;
         } else if ((val.includes('peso liq. compras') || val.includes('peso liq compras')) && !ehDev) {
           if (col.colPesoCompra === -1) col.colPesoCompra = c;
         } else if ((val.includes('peso liq. vendas') || val.includes('peso liq vendas') || val === 'peso (kg)' || val === 'peso') && !ehDev) {
@@ -4555,6 +4579,24 @@
         if (val.includes('valor') && val.includes('estoque') && col.colValorEstoque === -1) col.colValorEstoque = c;
       });
       return col;
+    }
+
+    // Devolução líquida (regra de Edu em 2026-12-22): no giro do Sankhya as
+    // colunas de venda/compra são brutas e a devolução vem separada; valor,
+    // quantidade e peso entram líquidos (bruto − devolução), igual ao
+    // histórico. Devolução maior que o bruto no período gera líquido
+    // negativo, que é o dado real — não zera. A quantidade devolvida segue
+    // guardada à parte (QtdDevolucao) só para a etiqueta "Dev:".
+    function calcularValoresLiquidosImportacao(brutos) {
+      const n = (v) => Number(v) || 0;
+      return {
+        fat: n(brutos.fatBruto) - n(brutos.devVal),
+        qtd: n(brutos.qtdBruta) - n(brutos.devQtd),
+        peso: n(brutos.pesoBruto) - n(brutos.devPeso),
+        compraVal: n(brutos.compraValBruto) - n(brutos.devCompraVal),
+        compraQtd: n(brutos.compraQtdBruta) - n(brutos.devCompraQtd),
+        pesoCompra: n(brutos.pesoCompraBruto) - n(brutos.devCompraPeso)
+      };
     }
 
     // Não mescla saldos ou vendas residuais de uploads anteriores quando um novo conjunto
@@ -4608,7 +4650,7 @@
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
             let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
-            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1, colUnidade = -1;
+            let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1, colDevPeso = -1, colDevCompraVal = -1, colDevCompraQtd = -1, colDevCompraPeso = -1, colUnidade = -1;
             let headerRowIdx = -1;
 
             for (let r = 0; r < Math.min(40, rawRows.length); r++) {
@@ -4617,7 +4659,7 @@
               const col = detectarColunasPlanilha(row);
               ({ colCod, colProd, colGrupo, colFat, colQtd, colCompraVal, colPeso, colPesoCompra,
                  colPesoUnit, colEstoque, colCusto, colCustoVenda, colCMV, colValorEstoque,
-                 colLocal, colCompraQtd, colDevQtd, colDevVal, colUnidade } = col);
+                 colLocal, colCompraQtd, colDevQtd, colDevVal, colDevPeso, colDevCompraVal, colDevCompraQtd, colDevCompraPeso, colUnidade } = col);
               if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;
@@ -4671,23 +4713,41 @@
                 String(row[2] !== undefined ? rawRows[headerRowIdx][2] : '').toLowerCase().includes('vlr. compras') ||
                 String(row[4] !== undefined ? rawRows[headerRowIdx][4] : '').toLowerCase().includes('qtd. neg. compras');
 
-              const fatBrutoImportacao = colFat !== -1 ? parseNumericValue(row[colFat]) : 0;
-              const devValImportacao = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
-              const fat = fatBrutoImportacao - devValImportacao;
-              const peso = colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0;
-              const pesoCompraRaw = colPesoCompra !== -1 ? parseNumericValue(row[colPesoCompra]) : 0;
               const pesoUnitSankhya = colPesoUnit !== -1 ? parseNumericValue(row[colPesoUnit]) : 0;
-              const qtd = colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0;
-              const compraVal = isGiroSankhyaSheet && row.length > 2
+              const compraValBruto = isGiroSankhyaSheet && row.length > 2
                 ? parseNumericValue(row[2])
                 : (colCompraVal !== -1 ? parseNumericValue(row[colCompraVal]) : 0);
-              const compraQtd = isGiroSankhyaSheet && row.length > 4
+              const compraQtdBruta = isGiroSankhyaSheet && row.length > 4
                 ? parseNumericValue(row[4])
                 : (colCompraQtd !== -1 ? parseNumericValue(row[colCompraQtd]) : 0);
-              const pesoCompra = (pesoCompraRaw !== 0)
-                ? pesoCompraRaw
-                : (isVergalhaoOuFioMaquina(grupo, nome) ? compraQtd : 0);
+              const pesoCompraRaw = colPesoCompra !== -1 ? parseNumericValue(row[colPesoCompra]) : 0;
+              const devCompraQtd = colDevCompraQtd !== -1 ? parseNumericValue(row[colDevCompraQtd]) : 0;
+              const devCompraPesoRaw = colDevCompraPeso !== -1 ? parseNumericValue(row[colDevCompraPeso]) : 0;
+              // Vergalhão/fio-máquina sem peso de compra na planilha: o peso é
+              // a própria quantidade (kg); a devolução de peso segue a mesma
+              // regra quando a coluna de peso devolvido não vem preenchida.
+              const ehVergalhaoFio = isVergalhaoOuFioMaquina(grupo, nome);
               const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+              const liquidos = calcularValoresLiquidosImportacao({
+                fatBruto: colFat !== -1 ? parseNumericValue(row[colFat]) : 0,
+                devVal: colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0,
+                qtdBruta: colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0,
+                devQtd,
+                pesoBruto: colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0,
+                devPeso: colDevPeso !== -1 ? parseNumericValue(row[colDevPeso]) : 0,
+                compraValBruto,
+                devCompraVal: colDevCompraVal !== -1 ? parseNumericValue(row[colDevCompraVal]) : 0,
+                compraQtdBruta,
+                devCompraQtd,
+                pesoCompraBruto: pesoCompraRaw !== 0 ? pesoCompraRaw : (ehVergalhaoFio ? compraQtdBruta : 0),
+                devCompraPeso: devCompraPesoRaw !== 0 ? devCompraPesoRaw : (ehVergalhaoFio && pesoCompraRaw === 0 ? devCompraQtd : 0)
+              });
+              const fat = liquidos.fat;
+              const qtd = liquidos.qtd;
+              const peso = liquidos.peso;
+              const compraVal = liquidos.compraVal;
+              const compraQtd = liquidos.compraQtd;
+              const pesoCompra = liquidos.pesoCompra;
               const periodoEntradaAtual = compraQtd > 0 ? obterRotuloPeriodoEntrada(null) : '';
               const est = colEstoque !== -1 ? parseNumericValue(row[colEstoque]) : 0;
               const custo = colCusto !== -1 ? parseNumericValue(row[colCusto]) : 0;

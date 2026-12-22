@@ -205,6 +205,9 @@ const FUNCOES = [
   'assinaturaListaProdutos',
   'classificarAbaImportacao',
   'prepararSubstituicaoImportacao',
+  // Itens 2 e 6 confirmados em 2026-12-22
+  'calcularValoresLiquidosImportacao',
+  'calcularEstoqueAtualPlanejamento',
 ];
 
 const codigoExtraido = [
@@ -972,6 +975,11 @@ describe('detectarColunasPlanilha', () => {
     assert.equal(header[col.colDevVal], 'Vlr. Dev. Vendas');
     assert.equal(header[col.colPesoCompra], 'Peso Liq. Compras');
     assert.equal(header[col.colPeso], 'Peso Liq. Vendas');
+    // Item 2: colunas de devolução detectadas sem roubar as principais
+    assert.equal(header[col.colDevPeso], 'Peso Liq. Dev. Vendas');
+    assert.equal(header[col.colDevCompraVal], 'Vlr. Dev. Compras');
+    assert.equal(header[col.colDevCompraQtd], 'Qtd. Neg. Dev. Compras');
+    assert.equal(header[col.colDevCompraPeso], 'Peso Liq. Dev. Compras');
   });
 
   it('estoque: disponível vence estoque e custo da posição é detectado', () => {
@@ -1268,4 +1276,136 @@ describe('codificarValorAtributo (item 8)', () => {
       assert.doesNotMatch(codificada, /["'<>\\\n]/);
     });
   }
+});
+
+// Item 2: devolução líquida em valor, quantidade e peso (vendas e compras).
+// Exemplos reais do giro 01-17/12/2026 confirmados por Edu em 2026-12-22.
+describe('calcularValoresLiquidosImportacao (item 2)', () => {
+  it('código 124: vendeu e devolveu tudo, líquido zero nos três', () => {
+    const r = api.calcularValoresLiquidosImportacao({
+      fatBruto: 12963.92, devVal: 12963.92,
+      qtdBruta: 1471.5, devQtd: 1471.5,
+      pesoBruto: 1471.5, devPeso: 1471.5,
+      compraValBruto: 0, devCompraVal: 0,
+      compraQtdBruta: 0, devCompraQtd: 0,
+      pesoCompraBruto: 0, devCompraPeso: 0,
+    });
+    assert.equal(r.fat, 0);
+    assert.equal(r.qtd, 0);
+    assert.equal(r.peso, 0);
+  });
+
+  it('código 1601 tela Q196: 344 vendidas, 75 devolvidas, líquido 269', () => {
+    const r = api.calcularValoresLiquidosImportacao({
+      fatBruto: 116783.36, devVal: 25384.5,
+      qtdBruta: 344, devQtd: 75,
+      pesoBruto: 15720.8, devPeso: 3427.5,
+    });
+    assert.equal(r.qtd, 269);
+    assert.ok(Math.abs(r.fat - 91398.86) < 0.001);
+    assert.ok(Math.abs(r.peso - 12293.3) < 0.001);
+  });
+
+  it('totais do giro 01-17/12/2026 batem com o líquido confirmado', () => {
+    const r = api.calcularValoresLiquidosImportacao({
+      fatBruto: 1334374.95, devVal: 100747.58,
+      qtdBruta: 79179.24, devQtd: 5560.27,
+      pesoBruto: 173795.22, devPeso: 12059.56,
+      compraValBruto: 1926149.4, devCompraVal: 0,
+      compraQtdBruta: 357672.75, devCompraQtd: 0,
+      pesoCompraBruto: 380264.75, devCompraPeso: 0,
+    });
+    assert.ok(Math.abs(r.fat - 1233627.37) < 0.001);
+    assert.ok(Math.abs(r.qtd - 73618.97) < 0.001);
+    assert.ok(Math.abs(r.peso - 161735.66) < 0.001);
+    assert.equal(r.compraVal, 1926149.4);
+    assert.equal(r.compraQtd, 357672.75);
+    assert.equal(r.pesoCompra, 380264.75);
+  });
+
+  it('compras também líquidas: valor, quantidade e peso', () => {
+    const r = api.calcularValoresLiquidosImportacao({
+      compraValBruto: 10000, devCompraVal: 2500,
+      compraQtdBruta: 500, devCompraQtd: 125,
+      pesoCompraBruto: 4800, devCompraPeso: 1200,
+    });
+    assert.equal(r.compraVal, 7500);
+    assert.equal(r.compraQtd, 375);
+    assert.equal(r.pesoCompra, 3600);
+  });
+
+  it('devolução maior que a venda gera líquido negativo, sem zerar', () => {
+    const r = api.calcularValoresLiquidosImportacao({
+      fatBruto: 1000, devVal: 1500,
+      qtdBruta: 10, devQtd: 15,
+      pesoBruto: 100, devPeso: 150,
+      compraValBruto: 0, devCompraVal: 800,
+      compraQtdBruta: 0, devCompraQtd: 8,
+      pesoCompraBruto: 0, devCompraPeso: 80,
+    });
+    assert.equal(r.fat, -500);
+    assert.equal(r.qtd, -5);
+    assert.equal(r.peso, -50);
+    assert.equal(r.compraVal, -800);
+    assert.equal(r.compraQtd, -8);
+    assert.equal(r.pesoCompra, -80);
+  });
+
+  it('sem devolução e campos ausentes, bruto passa intacto', () => {
+    const r = api.calcularValoresLiquidosImportacao({ fatBruto: 500, qtdBruta: 5, pesoBruto: 50 });
+    assert.deepEqual({ ...r }, { fat: 500, qtd: 5, peso: 50, compraVal: 0, compraQtd: 0, pesoCompra: 0 });
+  });
+});
+
+// Item 6: sempre-unidade nunca divide no Planejamento; tela/coluna/sapata
+// continuam dividindo o saldo em peso pelo peso unitário.
+describe('calcularEstoqueAtualPlanejamento (item 6)', () => {
+  it('barra roscada 136: 14 un com peso manual continua 14 un', () => {
+    api.__setPesosUnitariosCustom({ 136: 2.6 });
+    const pu = api.getPesoUnitarioKg({ Código: 136, Grupo: 'PARAFUSOS', Produto: 'BARRA ROSCADA 3/4X1.00' });
+    assert.equal(pu, 2.6);
+    assert.equal(
+      api.calcularEstoqueAtualPlanejamento(14, 'un', pu, 'PARAFUSOS', 'BARRA ROSCADA 3/4X1.00', 136, false),
+      14
+    );
+  });
+
+  it('coluna 481: 1.638 kg / 10,809 = 152 un (continua dividindo)', () => {
+    const r = api.calcularEstoqueAtualPlanejamento(1638, 'un', 10.809, 'COLUNAS', 'COLUNA 8.0MM (7X14)', 481, false);
+    assert.ok(Math.abs(r - 151.54) < 0.01);
+    assert.equal(Math.round(r), 152);
+  });
+
+  it('tinta, fechadura, disco, telha e treliça com peso manual não dividem', () => {
+    const casos = [
+      ['TINTA', 'TINTA 18L PRETO', 2280, 90],
+      ['FECHADURA', 'FECHADURA 603 11 STAM PRETO FOSCO', 887, 68],
+      ['DISCOS', 'DISCO CORTE DE 7 X 1/8 X 7/8 STAR', 687, 997],
+      ['TELHAS', 'TELHA GALVALUME TRAP 0,40MM 6,00X1,05', 1617, 3],
+      ['TRELICAS', 'TRELICA 8LL (6,0 X 3,8 X 4,2) 6M', 1697, 157],
+    ];
+    for (const [grupo, produto, cod, saldo] of casos) {
+      assert.equal(api.calcularEstoqueAtualPlanejamento(saldo, 'un', 4.5, grupo, produto, cod, false), saldo, produto);
+    }
+  });
+
+  it('sempre-unidade sem peso manual fica inalterado', () => {
+    assert.equal(
+      api.calcularEstoqueAtualPlanejamento(14, 'un', null, 'PARAFUSOS', 'BARRA ROSCADA 3/4X1.00', 136, false),
+      14
+    );
+  });
+
+  it('item em kg (histórico kg) e kg direto não dividem', () => {
+    assert.equal(api.calcularEstoqueAtualPlanejamento(5000, 'kg', 10.809, 'COLUNAS', 'COLUNA 8.0MM (7X14)', 481, false), 5000);
+    assert.equal(api.calcularEstoqueAtualPlanejamento(5000, 'un', 1.92, 'VERGALHAO', 'VERGALHAO CA-60 5.0MM RETO 12M', 1950, true), 5000);
+  });
+
+  it('quantidadePecasEstoque: sempre-unidade com peso manual não forma peças dividindo', () => {
+    api.__setPesosUnitariosCustom({ 136: 2.6 });
+    assert.equal(
+      api.quantidadePecasEstoque({ Código: 136, Grupo: 'PARAFUSOS', Produto: 'BARRA ROSCADA 3/4X1.00', Estoque: 14 }),
+      null
+    );
+  });
 });
