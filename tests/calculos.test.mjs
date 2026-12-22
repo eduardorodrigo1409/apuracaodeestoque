@@ -198,6 +198,13 @@ const FUNCOES = [
   'aplicarRegrasLocaisEstoque',
   'detectarColunasPlanilha',
   'itemLocalPermitidoBaixoGiro',
+  // Lote seguro 2026-12-22 (itens 1, 3, 4, 5, 7 e 8)
+  'codificarValorAtributo',
+  'mesclarPesosCustom',
+  'validarHistoricoConsolidado',
+  'assinaturaListaProdutos',
+  'classificarAbaImportacao',
+  'prepararSubstituicaoImportacao',
 ];
 
 const codigoExtraido = [
@@ -1055,4 +1062,210 @@ describe('comparativo por grupo', () => {
     assert.equal(comp[0].grupo, 'TUBO');
     assert.equal(comp[0].variacao, -50);
   });
+});
+
+
+// ---------------------------------------------------------------------------
+// Lote seguro 2026-12-22 — regressões dos itens 1, 3, 4, 5, 7 e 8
+// ---------------------------------------------------------------------------
+
+// Item 1: classificar aba estoque x giro pelas colunas detectadas, usando os
+// cabeçalhos reais dos arquivos do Edu (estoque 15/12, giro 01–15/12 e
+// ranking de vendas 01–14/12).
+describe('classificarAbaImportacao (item 1)', () => {
+  const cabecalhoEstoque = ['Empresa cód.', 'Empresa', 'Local cód.', 'Local', 'Produto cód.', 'Descrição', 'Grupo cód.', 'Grupo', 'Unidade', 'Estoque', 'Reservado', 'Disponível', 'Custo da posição', 'Data custo', 'Valor estoque'];
+  const cabecalhoGiro = ['Código', 'Descrição', 'Vlr. Compras', '% Total Compras', 'Qtd. Neg. Compras', 'Vlr. Dev. Compras', '% Total Dev. Compras', 'Qtd. Neg. Dev. Compras', 'Vlr. Vendas', '% Total Vendas', 'Qtd. Neg. Vendas', 'Vlr. Dev. Vendas', '% Total Dev. Vendas', 'Qtd. Neg. Dev. Vendas', 'Qtd. Clientes Atendidos', '% Clientes Atendidos', 'Peso Liq. Compras', 'Peso Liq. Vendas'];
+  const cabecalhoRanking = ['Posição', 'Código', 'Produto', 'Grupo', 'Faturamento', 'Quantidade', 'Peso (kg)', 'CMV', 'Custo médio'];
+
+  it('estoque real classifica como estoque', () => {
+    assert.equal(api.classificarAbaImportacao(api.detectarColunasPlanilha(cabecalhoEstoque)), 'estoque');
+  });
+  it('giro real classifica como giro', () => {
+    assert.equal(api.classificarAbaImportacao(api.detectarColunasPlanilha(cabecalhoGiro)), 'giro');
+  });
+  it('ranking de vendas classifica como giro (é a armadilha da duplicação)', () => {
+    assert.equal(api.classificarAbaImportacao(api.detectarColunasPlanilha(cabecalhoRanking)), 'giro');
+  });
+  it('aba com estoque e movimento é mista; sem nenhum é outra', () => {
+    assert.equal(api.classificarAbaImportacao({ colFat: 1, colCompraVal: -1, colCompraQtd: -1, colEstoque: 2 }), 'mista');
+    assert.equal(api.classificarAbaImportacao({ colFat: -1, colCompraVal: -1, colCompraQtd: -1, colEstoque: -1 }), 'outra');
+    assert.equal(api.classificarAbaImportacao(null), 'outra');
+  });
+});
+
+describe('avaliarImportacaoPlanilhas — duplicação (item 1)', () => {
+  const statsBase = {
+    arquivos: ['ESTOQUE.xlsx', 'giro.xls'],
+    abasLidas: ['ESTOQUE.xlsx / Estoque e Custo', 'giro.xls / Desempenho de Produtos'],
+    abasIgnoradas: [], totalLinhasLidas: 10, duplicadosMesclados: 0, colunasFaltando: [],
+  };
+  const produtoOk = { Código: 1389, Produto: 'ITEM COM PESO', Grupo: 'GERAL', Quantidade: 10, 'Peso (kg)': 127.8 };
+
+  it('estoque + giro normal não gera alerta de duplicação', () => {
+    const r = api.avaliarImportacaoPlanilhas({
+      ...statsBase,
+      abasEstoque: ['ESTOQUE.xlsx / Estoque e Custo'],
+      abasGiro: ['giro.xls / Desempenho de Produtos'],
+      arquivosRepetidos: [],
+    }, [produtoOk]);
+    assert.equal(r.alertas.length, 0);
+  });
+
+  it('giro + ranking de vendas alerta que as vendas entram em dobro', () => {
+    const r = api.avaliarImportacaoPlanilhas({
+      ...statsBase,
+      abasEstoque: ['ESTOQUE.xlsx / Estoque e Custo'],
+      abasGiro: ['giro.xls / Desempenho de Produtos', 'VENDAS.xls / Ranking'],
+      arquivosRepetidos: [],
+    }, [produtoOk]);
+    assert.equal(r.alertas.length, 1);
+    assert.match(r.alertas[0], /Mais de uma aba de giro\/vendas/);
+    assert.match(r.alertas[0], /VENDAS\.xls \/ Ranking/);
+  });
+
+  it('arquivo repetido (nome+tamanho) alerta', () => {
+    const r = api.avaliarImportacaoPlanilhas({
+      ...statsBase, abasEstoque: [], abasGiro: [], arquivosRepetidos: ['giro.xls'],
+    }, [produtoOk]);
+    assert.equal(r.alertas.length, 1);
+    assert.match(r.alertas[0], /Arquivo selecionado mais de uma vez: giro\.xls/);
+  });
+
+  it('duas abas de estoque alertam saldo em dobro', () => {
+    const r = api.avaliarImportacaoPlanilhas({
+      ...statsBase,
+      abasEstoque: ['ESTOQUE.xlsx / Estoque e Custo', 'ESTOQUE2.xlsx / Estoque e Custo'],
+      abasGiro: ['giro.xls / Desempenho de Produtos'], arquivosRepetidos: [],
+    }, [produtoOk]);
+    assert.equal(r.alertas.length, 1);
+    assert.match(r.alertas[0], /Mais de uma aba de estoque/);
+  });
+});
+
+// Item 3: assinatura decide se o backup é sobrescrito.
+describe('assinaturaListaProdutos (item 3)', () => {
+  const lista = [{ Código: 1, Produto: 'A', Estoque: 10 }, { Código: 2, Produto: 'B', Estoque: 5 }];
+  it('mesma lista gera a mesma assinatura (toggle/datas não mudam produtos)', () => {
+    assert.equal(api.assinaturaListaProdutos(lista), api.assinaturaListaProdutos(JSON.parse(JSON.stringify(lista))));
+  });
+  it('produto alterado muda a assinatura (importação nova faz backup)', () => {
+    const outra = [{ Código: 1, Produto: 'A', Estoque: 11 }, { Código: 2, Produto: 'B', Estoque: 5 }];
+    assert.notEqual(api.assinaturaListaProdutos(lista), api.assinaturaListaProdutos(outra));
+  });
+  it('lista vazia/nula não quebra', () => {
+    assert.equal(api.assinaturaListaProdutos([]), api.assinaturaListaProdutos(null));
+  });
+});
+
+// Item 4: histórico consolidado exige as duas abas com conteúdo.
+describe('validarHistoricoConsolidado (item 4)', () => {
+  const resumo = [{ mes: '2026-11', faturamento: 100 }];
+  const produtos = [{ mes: '2026-11', codigo: 1, produto: 'A' }];
+  it('duas abas com conteúdo passa', () => {
+    assert.equal(api.validarHistoricoConsolidado(resumo, produtos, true, true).ok, true);
+  });
+  it('sem aba Produtos mês a mês bloqueia (não apaga histórico por produto)', () => {
+    const r = api.validarHistoricoConsolidado(resumo, [], true, false);
+    assert.equal(r.ok, false);
+    assert.match(r.erro, /Produtos mês a mês/);
+  });
+  it('sem aba Resumo bloqueia', () => {
+    assert.equal(api.validarHistoricoConsolidado([], produtos, false, true).ok, false);
+  });
+  it('aba presente mas vazia bloqueia dos dois lados', () => {
+    assert.equal(api.validarHistoricoConsolidado([], produtos, true, true).ok, false);
+    assert.equal(api.validarHistoricoConsolidado(resumo, [], true, true).ok, false);
+  });
+});
+
+// Item 5: merge de pesos manuais por carimbo; exclusão não ressuscita.
+describe('mesclarPesosCustom (item 5)', () => {
+  const t1 = '2026-12-21T10:00:00.000Z';
+  const t2 = '2026-12-22T10:00:00.000Z';
+
+  it('exclusão mais nova no Firebase vence cópia velha do navegador', () => {
+    const r = api.mesclarPesosCustom(
+      { 481: 10.809 }, {},
+      {}, { 481: { atualizadoEm: t2, excluido: true } }
+    );
+    assert.deepEqual({ ...r.pesos }, {});
+    assert.equal(r.meta[481].excluido, true);
+  });
+
+  it('correção mais nova local vence valor antigo do Firebase', () => {
+    const r = api.mesclarPesosCustom(
+      { 481: 11.5 }, { 481: { atualizadoEm: t2 } },
+      { 481: 10.809 }, { 481: { atualizadoEm: t1 } }
+    );
+    assert.equal(r.pesos[481], 11.5);
+  });
+
+  it('valor mais novo do Firebase vence cópia velha local', () => {
+    const r = api.mesclarPesosCustom(
+      { 481: 10.809 }, { 481: { atualizadoEm: t1 } },
+      { 481: 11.5 }, { 481: { atualizadoEm: t2 } }
+    );
+    assert.equal(r.pesos[481], 11.5);
+  });
+
+  it('peso antigo sem carimbo dos dois lados continua valendo (local vence, como antes)', () => {
+    const r = api.mesclarPesosCustom({ 227: 13.32 }, {}, { 227: 13.0, 230: 20.88 }, {});
+    assert.equal(r.pesos[227], 13.32);
+    assert.equal(r.pesos[230], 20.88);
+  });
+
+  it('exclusão local mais nova apaga peso do Firebase e guarda o registro', () => {
+    const r = api.mesclarPesosCustom(
+      {}, { 358: { atualizadoEm: t2, excluido: true } },
+      { 358: 15.5 }, { 358: { atualizadoEm: t1 } }
+    );
+    assert.deepEqual({ ...r.pesos }, {});
+    assert.equal(r.meta[358].excluido, true);
+  });
+
+  it('valor inválido não entra no merge', () => {
+    const r = api.mesclarPesosCustom({ 1: 0, 2: -3, 3: 'abc' }, {}, { 4: 2.5 }, {});
+    assert.deepEqual({ ...r.pesos }, { 4: 2.5 });
+  });
+});
+
+// Item 7: anteriores capturados antes de limpar; registro compara de verdade.
+describe('prepararSubstituicaoImportacao (item 7)', () => {
+  it('anteriores sobrevivem à limpeza do estado', () => {
+    let atuais = [
+      { Código: 1, Produto: 'A', Faturamento: 100, ValorEstoque: 500 },
+      { Código: 2, Produto: 'B', Faturamento: 50, ValorEstoque: 200 },
+    ];
+    const novos = [{ Código: 1, Produto: 'A', Faturamento: 130, ValorEstoque: 450 }];
+    const { produtosAnteriores } = api.prepararSubstituicaoImportacao(atuais, novos);
+    atuais = []; // limpeza do estado, como no handleFileUpload
+    assert.equal(produtosAnteriores.length, 2);
+    const registro = api.montarRegistroImportacao(novos, produtosAnteriores, '2026-12-22T10:00:00.000Z', ['giro.xls']);
+    assert.equal(registro.variacaoProdutos, -1);
+    assert.equal(registro.variacaoFaturamento, -20);
+    assert.equal(registro.variacaoValorEstoque, -250);
+  });
+  it('sem lista anterior, anteriores é vazio (primeira importação)', () => {
+    assert.equal(api.prepararSubstituicaoImportacao(null, []).produtosAnteriores.length, 0);
+  });
+});
+
+// Item 8: chave codificada não quebra atributo nem onclick.
+describe('codificarValorAtributo (item 8)', () => {
+  const casos = [
+    'parafuso autobrocante 12 x 3/4" detoni',
+    "d'água",
+    'barra\\invertida\' + alert(1) + \'',
+    'GRUPO "TESTE" <script>',
+    'linha1\nlinha2',
+    'COD_481',
+    '',
+  ];
+  for (const chave of casos) {
+    it(`roundtrip e sem caracteres perigosos: ${JSON.stringify(chave)}`, () => {
+      const codificada = api.codificarValorAtributo(chave);
+      assert.equal(decodeURIComponent(codificada), chave);
+      assert.doesNotMatch(codificada, /["'<>\\\n]/);
+    });
+  }
 });

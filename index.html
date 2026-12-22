@@ -1491,6 +1491,14 @@
       return String(val ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
+    // Chave/nome vindos da planilha nunca entram crus num onclick: aspas de
+    // polegada (ex.: PARAFUSO 12 X 3/4") quebravam o clique e barra invertida
+    // + aspas virava injeção de script. A chave vai codificada num data-* e o
+    // clique decodifica com decodeURIComponent (Edu, lote seguro 2026-12-22).
+    function codificarValorAtributo(valor) {
+      return encodeURIComponent(String(valor ?? '')).replace(/'/g, '%27');
+    }
+
     function normalizeText(str) {
       return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
     }
@@ -1613,7 +1621,13 @@
     const CODIGOS_BOBINA_GALV_UN = new Set([2231, 2232, 2233, 2229, 2230]);
 
     const PESOS_CUSTOM_STORAGE_KEY = 'sankhya_pesos_unitarios_custom_v1';
+    const PESOS_CUSTOM_META_STORAGE_KEY = 'sankhya_pesos_unitarios_custom_meta_v1';
     let pesosUnitariosCustom = {};
+    // Carimbo por código: { atualizadoEm: ISO, excluido?: true }. Sem isso, um
+    // navegador antigo com cópia velha ressuscitava peso apagado/corrigido em
+    // outro computador, porque no merge o local sempre vencia (2026-12-22).
+    // Peso antigo sem carimbo continua valendo (compatibilidade).
+    let pesosUnitariosCustomMeta = {};
 
     function carregarPesosCustomLocal() {
       try {
@@ -1624,26 +1638,81 @@
             pesosUnitariosCustom = parsed;
           }
         }
+        const rawMeta = localStorage.getItem(PESOS_CUSTOM_META_STORAGE_KEY);
+        if (rawMeta) {
+          const parsedMeta = JSON.parse(rawMeta);
+          if (parsedMeta && typeof parsedMeta === 'object') {
+            pesosUnitariosCustomMeta = parsedMeta;
+          }
+        }
       } catch (e) {
         pesosUnitariosCustom = {};
+        pesosUnitariosCustomMeta = {};
       }
     }
 
     function salvarPesosCustomLocal() {
       try {
         localStorage.setItem(PESOS_CUSTOM_STORAGE_KEY, JSON.stringify(pesosUnitariosCustom));
+        localStorage.setItem(PESOS_CUSTOM_META_STORAGE_KEY, JSON.stringify(pesosUnitariosCustomMeta));
       } catch (e) {}
+    }
+
+    // Merge local x Firebase dos pesos manuais: vence o registro com carimbo
+    // mais novo (inclusive exclusão). Sem carimbo dos dois lados, mantém o
+    // comportamento antigo (local vence) para não perder peso já cadastrado.
+    function mesclarPesosCustom(pesosLocais, metaLocal, pesosRemotos, metaRemota) {
+      const locais = (pesosLocais && typeof pesosLocais === 'object') ? pesosLocais : {};
+      const remotos = (pesosRemotos && typeof pesosRemotos === 'object') ? pesosRemotos : {};
+      const mLocal = (metaLocal && typeof metaLocal === 'object') ? metaLocal : {};
+      const mRemota = (metaRemota && typeof metaRemota === 'object') ? metaRemota : {};
+      const carimbo = (meta, cod) => {
+        const t = Date.parse((meta[cod] && meta[cod].atualizadoEm) || '');
+        return Number.isFinite(t) ? t : 0;
+      };
+      const pesos = {};
+      const meta = {};
+      const codigos = new Set([
+        ...Object.keys(locais), ...Object.keys(remotos),
+        ...Object.keys(mLocal), ...Object.keys(mRemota)
+      ]);
+      codigos.forEach(cod => {
+        const tLocal = carimbo(mLocal, cod);
+        const tRemoto = carimbo(mRemota, cod);
+        let localVence;
+        if (tLocal !== tRemoto) localVence = tLocal > tRemoto;
+        else if (mLocal[cod] && !mRemota[cod]) localVence = true;
+        else if (!mLocal[cod] && mRemota[cod]) localVence = false;
+        else if (locais[cod] === undefined && remotos[cod] !== undefined) localVence = false;
+        else localVence = true;
+        const metaVencedora = localVence ? mLocal[cod] : mRemota[cod];
+        const valorVencedor = localVence ? locais[cod] : remotos[cod];
+        if (metaVencedora) meta[cod] = metaVencedora;
+        const excluido = !!(metaVencedora && metaVencedora.excluido);
+        const valor = Number(valorVencedor);
+        if (!excluido && Number.isFinite(valor) && valor > 0) pesos[cod] = valor;
+      });
+      return { pesos, meta };
     }
 
     async function salvarPesosCustomNoFirebase() {
       salvarPesosCustomLocal();
       try {
+        // Backup do documento atual antes de gravar (pesos_unitarios_custom_backup).
+        await salvarBackupDocumento('pesos_unitarios_custom');
         await db.collection('dashboard_superaco').doc('pesos_unitarios_custom').set({
           updatedAt: new Date().toISOString(),
-          pesos: pesosUnitariosCustom
+          pesos: pesosUnitariosCustom,
+          pesosMeta: pesosUnitariosCustomMeta
         });
+        return true;
       } catch (err) {
-        console.warn('Não foi possível sincronizar pesos customizados no Firebase:', err);
+        console.error('Não foi possível sincronizar pesos customizados no Firebase:', err);
+        mostrarAvisoSistema(
+          'O peso ficou salvo neste navegador, mas não sincronizou com o Firebase. Detalhe: ' + err.message,
+          'Peso unitário'
+        );
+        return false;
       }
     }
 
@@ -1836,23 +1905,35 @@
       return parseNumericValue(texto);
     }
 
+    // Depois de salvar, a tabela é reconstruída e o foco se perdia; volta para
+    // o campo do mesmo código para editar vários pesos seguidos pelo teclado.
+    function restaurarFocoPesoUnitario(cod) {
+      const campos = document.querySelectorAll(`input[data-codigo-peso="${cod}"]`);
+      const campo = [...campos].find(el => el.getClientRects().length > 0) || campos[0];
+      if (campo) campo.focus();
+    }
+
     function salvarPesoUnitarioManual(cod, valorTexto) {
       const codeNum = parseInt(cod) || 0;
       if (codeNum <= 0) return;
       const texto = String(valorTexto || '').trim();
       if (!texto) {
         delete pesosUnitariosCustom[codeNum];
+        pesosUnitariosCustomMeta[codeNum] = { atualizadoEm: new Date().toISOString(), excluido: true };
       } else {
         const valor = parsePesoUnitarioManual(texto);
         if (!Number.isFinite(valor) || valor <= 0) {
           mostrarAvisoSistema('Peso inválido. Digite um número maior que zero, por exemplo 10,809.', 'Peso unitário');
           aplicarFiltrosBase(false, false);
+          restaurarFocoPesoUnitario(codeNum);
           return;
         }
         pesosUnitariosCustom[codeNum] = valor;
+        pesosUnitariosCustomMeta[codeNum] = { atualizadoEm: new Date().toISOString() };
       }
       salvarPesosCustomNoFirebase();
       aplicarFiltrosBase(false, false);
+      restaurarFocoPesoUnitario(codeNum);
     }
 
     function formatPesoUnitario(p) {
@@ -1872,7 +1953,8 @@
             ? 'Peso atual do item. Edite para alterar; apagar volta ao peso original.'
             : 'Sem peso unitário. Digite o peso em kg e aperte Enter.');
         const borda = temPeso ? 'border-brand-border' : 'border-dashed border-brand-border';
-        return `<span class="inline-flex items-center gap-1 justify-end"><input type="text" inputmode="decimal" value="${valorFmt}" placeholder="inserir" title="${titulo}" onchange="salvarPesoUnitarioManual(${cod}, this.value)" class="w-20 px-1.5 py-0.5 rounded bg-brand-card text-brand-text border ${borda} text-right font-mono text-xs outline-none focus:border-indigo-400"> kg</span>`;
+        const rotuloPeso = `Peso unitário do código ${cod} - ${escapeHtml(p.Produto || p.produto || '')}`;
+        return `<span class="inline-flex items-center gap-1 justify-end"><input type="text" inputmode="decimal" value="${valorFmt}" placeholder="inserir" title="${titulo}" aria-label="${rotuloPeso}" data-codigo-peso="${cod}" onchange="salvarPesoUnitarioManual(${cod}, this.value)" class="w-20 px-1.5 py-0.5 rounded bg-brand-card text-brand-text border ${borda} text-right font-mono text-xs outline-none focus:border-indigo-400"> kg</span>`;
       }
       if (info.pesoUnit !== null && Number.isFinite(info.pesoUnit) && info.pesoUnit > 0) {
         return `${info.pesoUnit.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
@@ -2285,9 +2367,11 @@
 
       renderHistoricoView();
       switchTab('planejamento-compras');
-      await salvarHistoricoNoFirebase(historicoData);
+      const salvouNovoMes = await salvarHistoricoNoFirebase(historicoData);
 
-      mostrarAvisoSistema(`Mês ${formatMesLabel(mes)} (${mes}) gravado no Firebase com sucesso!`, 'Histórico Atualizado');
+      if (salvouNovoMes) {
+        mostrarAvisoSistema(`Mês ${formatMesLabel(mes)} (${mes}) gravado no Firebase com sucesso!`, 'Histórico Atualizado');
+      }
     }
 
     // =========================================================================
@@ -2473,6 +2557,14 @@
           await salvarBackupDocumento(nome);
           await db.collection('dashboard_superaco').doc(nome).set(obj.documentos[nome]);
         }
+        if (validacao.documentos.includes('pesos_unitarios_custom')) {
+          // O documento restaurado manda: limpa a cópia local para o merge da
+          // recarga não ressuscitar peso mais novo que o do backup.
+          pesosUnitariosCustom = {};
+          pesosUnitariosCustomMeta = {};
+          salvarPesosCustomLocal();
+        }
+        ultimaAssinaturaProdutosSalva = null;
         await carregarDadosDoFirebase();
         mostrarAvisoSistema('Backup restaurado com sucesso.', 'Restaurar Backup');
       } catch (err) {
@@ -2487,6 +2579,16 @@
         produtos: lista.length,
         faturamento: lista.reduce((acc, p) => acc + (p.Faturamento || 0), 0),
         valorEstoque: lista.reduce((acc, p) => acc + (p.ValorEstoque || 0), 0)
+      };
+    }
+
+    // Captura a lista anterior ANTES de limpar o estado: o registro comparava
+    // sempre com o vazio porque a captura vinha depois de zerar
+    // allUploadedProducts (Edu, lote seguro 2026-12-22).
+    function prepararSubstituicaoImportacao(produtosAtuais, produtosNovos) {
+      return {
+        produtosAnteriores: Array.isArray(produtosAtuais) ? produtosAtuais.slice() : [],
+        produtosNovos: Array.isArray(produtosNovos) ? produtosNovos : []
       };
     }
 
@@ -2694,15 +2796,35 @@
         registrarTamanhoDocumento('historico_consolidado', cleanPayload);
         await db.collection('dashboard_superaco').doc('historico_consolidado').set(cleanPayload);
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
+        return true;
       } catch (err) {
         console.error('Erro ao salvar histórico no Firebase:', err);
         atualizarStatusFirebase('Erro ao salvar no Firebase', 'rose');
         mostrarAvisoSistema('Não foi possível salvar no Firebase. Detalhe: ' + err.message, 'Erro Firebase');
+        return false;
       }
     }
 
+    // Assinatura do conjunto de produtos: mexer no toggle de sucata ou nas
+    // datas salva a operação de novo, mas NÃO pode sobrescrever o backup da
+    // importação anterior com o estado atual (senão o Comparar compara a
+    // importação com ela mesma). Backup só quando os produtos mudam de fato,
+    // ou seja, numa importação nova (Edu, lote seguro 2026-12-22).
+    function assinaturaListaProdutos(produtos) {
+      const lista = Array.isArray(produtos) ? produtos : [];
+      let hash = 0x811c9dc5;
+      const texto = JSON.stringify(lista);
+      for (let i = 0; i < texto.length; i++) {
+        hash ^= texto.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+      }
+      return `${lista.length}:${(hash >>> 0).toString(16)}`;
+    }
+
+    let ultimaAssinaturaProdutosSalva = null;
+
     async function salvarOperacaoAtualNoFirebase() {
-      if (!allUploadedProducts || allUploadedProducts.length === 0) return;
+      if (!allUploadedProducts || allUploadedProducts.length === 0) return false;
       try {
         atualizarStatusFirebase('Salvando estoque na nuvem...', 'amber');
         const payload = {
@@ -2712,14 +2834,20 @@
           incluirSucataBobina: document.getElementById('toggleSucataBobina').checked,
           products: allUploadedProducts
         };
-        await salvarBackupDocumento('operacao_atual');
+        const assinaturaAtual = assinaturaListaProdutos(allUploadedProducts);
+        if (assinaturaAtual !== ultimaAssinaturaProdutosSalva) {
+          await salvarBackupDocumento('operacao_atual');
+        }
         registrarTamanhoDocumento('operacao_atual', payload);
         await db.collection('dashboard_superaco').doc('operacao_atual').set(payload);
+        ultimaAssinaturaProdutosSalva = assinaturaAtual;
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
+        return true;
       } catch (err) {
         console.error('Erro ao salvar operação no Firebase:', err);
         atualizarStatusFirebase('Erro ao salvar estoque', 'rose');
         mostrarAvisoSistema('Não foi possível salvar a operação atual no Firebase. Detalhe: ' + err.message, 'Erro Firebase');
+        return false;
       }
     }
 
@@ -2728,8 +2856,13 @@
         atualizarStatusFirebase('Carregando dados da nuvem...', 'amber');
 
         const docPesos = await db.collection('dashboard_superaco').doc('pesos_unitarios_custom').get();
-        if (docPesos.exists && docPesos.data() && docPesos.data().pesos) {
-          pesosUnitariosCustom = { ...docPesos.data().pesos, ...pesosUnitariosCustom };
+        if (docPesos.exists && docPesos.data() && (docPesos.data().pesos || docPesos.data().pesosMeta)) {
+          const mesclado = mesclarPesosCustom(
+            pesosUnitariosCustom, pesosUnitariosCustomMeta,
+            docPesos.data().pesos || {}, docPesos.data().pesosMeta || {}
+          );
+          pesosUnitariosCustom = mesclado.pesos;
+          pesosUnitariosCustomMeta = mesclado.meta;
           salvarPesosCustomLocal();
         }
 
@@ -2763,6 +2896,7 @@
             allUploadedProducts = opData.products.filter(
               p => !isUsoConsumoIgnorado(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)
             );
+            ultimaAssinaturaProdutosSalva = assinaturaListaProdutos(allUploadedProducts);
             aplicarFiltrosBase(false, false);
           }
         }
@@ -2777,6 +2911,26 @@
     // =========================================================================
     // IMPORTADOR LIMPO DA PLANILHA CONSOLIDADA
     // =========================================================================
+    // Sem a aba "Produtos mês a mês" (renomeada/ausente), a importação antiga
+    // salvava o histórico por produto vazio e apagava o que alimentava o
+    // Planejamento, sem avisar. Agora as duas abas e conteúdo mínimo são
+    // exigidos antes de substituir qualquer coisa (2026-12-22).
+    function validarHistoricoConsolidado(resumo, produtosMes, temAbaResumo, temAbaProdutos) {
+      if (!temAbaResumo) {
+        return { ok: false, erro: 'Não foi possível encontrar a aba "Resumo" na planilha selecionada.' };
+      }
+      if (!temAbaProdutos) {
+        return { ok: false, erro: 'Não foi possível encontrar a aba "Produtos mês a mês" na planilha selecionada. Importar sem ela apagaria o histórico por produto.' };
+      }
+      if (!Array.isArray(resumo) || resumo.length === 0) {
+        return { ok: false, erro: 'A aba "Resumo" não trouxe nenhum mês válido (formato AAAA-MM).' };
+      }
+      if (!Array.isArray(produtosMes) || produtosMes.length === 0) {
+        return { ok: false, erro: 'A aba "Produtos mês a mês" não trouxe nenhum produto válido. Importar assim apagaria o histórico por produto.' };
+      }
+      return { ok: true, erro: '' };
+    }
+
     async function handleHistoricoConsolidadoUpload(event) {
       const inputEl = event.target;
       const file = inputEl.files[0];
@@ -2818,10 +2972,26 @@
             };
           });
 
-        if (resumoLimpo.length === 0) {
-          mostrarAvisoSistema('Não foi possível encontrar a aba "Resumo" na planilha selecionada.', 'Aba Não Encontrada');
+        const validacaoHistorico = validarHistoricoConsolidado(
+          resumoLimpo, produtosLimpos,
+          !!workbook.Sheets['Resumo'], !!workbook.Sheets['Produtos mês a mês']
+        );
+        if (!validacaoHistorico.ok) {
+          mostrarAvisoSistema(validacaoHistorico.erro + ' Nada foi alterado.', 'Histórico não importado');
           return;
         }
+
+        const mesesAtuais = (historicoData.resumo || []).length;
+        const produtosAtuais = (historicoData.produtosMes || []).length;
+        const confirmarHistorico = await mostrarConfirmacaoSistema(
+          `A planilha traz ${resumoLimpo.length} mês(es) e ${produtosLimpos.length} registro(s) de produto por mês.\n\n` +
+          `Isso substitui o histórico atual (${mesesAtuais} mês(es) e ${produtosAtuais} registro(s) de produto) e salva no Firebase. ` +
+          'Uma cópia do histórico atual é guardada automaticamente no backup antes de gravar.',
+          'Importar histórico consolidado',
+          'Substituir histórico',
+          'Cancelar'
+        );
+        if (!confirmarHistorico) return;
 
         historicoData = {
           updatedAt: new Date().toISOString(),
@@ -2832,9 +3002,11 @@
         popularSeletorMesesHistorico();
         renderHistoricoView();
         switchTab('planejamento-compras');
-        await salvarHistoricoNoFirebase(historicoData);
+        const salvouHistorico = await salvarHistoricoNoFirebase(historicoData);
 
-        mostrarAvisoSistema('Histórico de Consumo & Produtos importado e salvo no Firebase.', 'Histórico Importado');
+        if (salvouHistorico) {
+          mostrarAvisoSistema('Histórico de Consumo & Produtos importado e salvo no Firebase.', 'Histórico Importado');
+        }
       } catch (err) {
         mostrarAvisoSistema('Erro ao ler histórico: ' + err.message, 'Erro de Importação');
       } finally {
@@ -3729,10 +3901,10 @@
             ? `<span class="font-bold text-emerald-300">${formatBRL(p.valorEstimadoCompra)}</span>`
             : `<span class="text-brand-muted/50">-</span>`;
 
-          const safeKey = p.key.replace(/'/g, "\\'");
+          const chaveCodificada = codificarValorAtributo(p.key);
           return `
-            <tr onclick="selecionarProdutoHistorico('${safeKey}')" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
-              <td class="py-2.5 px-2 text-center" onclick="toggleSelecaoCompra(event, '${safeKey}')">
+            <tr data-key="${chaveCodificada}" onclick="selecionarProdutoHistorico(decodeURIComponent(this.dataset.key))" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 border-l-2 border-cyan-400' : (isChecked ? 'bg-amber-500/5 hover:bg-brand-cardHover/60' : 'hover:bg-brand-cardHover/60')}">
+              <td class="py-2.5 px-2 text-center" data-key="${chaveCodificada}" onclick="toggleSelecaoCompra(event, decodeURIComponent(this.dataset.key))">
                 <input type="checkbox" ${isChecked ? 'checked' : ''} class="accent-amber-500 w-3.5 h-3.5 rounded cursor-pointer">
               </td>
               <td class="py-2.5 px-2 font-mono text-brand-muted">${idx + 1}º</td>
@@ -4161,15 +4333,20 @@
       updateDashboardData();
       renderHistoricoView();
 
-      if (syncCloud) {
-        salvarOperacaoAtualNoFirebase();
-      }
-
       if (showAlert) {
-        mostrarAvisoSistema(
+        const avisarSucesso = () => mostrarAvisoSistema(
           `Planilhas carregadas e sincronizadas com sucesso (${parsedList.length} itens processados).`,
           'Operação Atualizada'
         );
+        if (syncCloud) {
+          // Sucesso só depois que o Firebase responder; se falhar, quem avisa
+          // é o salvamento, com o erro (antes o sucesso aparecia antes).
+          salvarOperacaoAtualNoFirebase().then(salvou => { if (salvou) avisarSucesso(); });
+        } else {
+          avisarSucesso();
+        }
+      } else if (syncCloud) {
+        salvarOperacaoAtualNoFirebase();
       }
     }
 
@@ -4240,12 +4417,49 @@
       mostrarAvisoSistema(salvo.texto, 'Avisos da última importação' + (salvo.data ? ` (${salvo.data})` : ''));
     }
 
+    // Classifica a aba pelas colunas detectadas: estoque (saldo/custo, sem
+    // movimento) ou giro (vendas/compras). Importar duas abas de giro — ex.:
+    // giro + ranking de vendas, ou o mesmo giro duas vezes — soma as vendas
+    // em dobro sem avisar; a conferência da importação passa a alertar
+    // (Edu, lote seguro 2026-12-22). Estoque + giro normal não alerta.
+    function classificarAbaImportacao(col) {
+      if (!col) return 'outra';
+      const temMovimento = col.colFat !== -1 || col.colCompraVal !== -1 || col.colCompraQtd !== -1;
+      const temEstoque = col.colEstoque !== -1;
+      if (temMovimento && temEstoque) return 'mista';
+      if (temMovimento) return 'giro';
+      if (temEstoque) return 'estoque';
+      return 'outra';
+    }
+
     function avaliarImportacaoPlanilhas(stats, produtos) {
       const lista = Array.isArray(produtos) ? produtos : [];
       const semCodigo = lista.filter(p => !(parseInt(p.Código || p.codigo) > 0));
       const semPeso = lista.filter(p => getPesoUnitarioInfo(p).origem === 'SEM_DADO' && !itemSemPesoEsperado(p));
 
       const alertas = [];
+      const abasGiro = stats.abasGiro || [];
+      const abasEstoque = stats.abasEstoque || [];
+      const arquivosRepetidos = stats.arquivosRepetidos || [];
+      if (arquivosRepetidos.length > 0) {
+        alertas.push(
+          `Arquivo selecionado mais de uma vez: ${arquivosRepetidos.join(', ')}. ` +
+          'Importar assim soma os mesmos valores em dobro (vendas, compras e estoque).'
+        );
+      }
+      if (abasGiro.length > 1) {
+        alertas.push(
+          `Mais de uma aba de giro/vendas na importação: ${abasGiro.join('; ')}. ` +
+          'Se uma delas for ranking de vendas ou o mesmo giro repetido, as vendas entram em dobro. ' +
+          'O normal é 1 arquivo de estoque + 1 de giro de produtos.'
+        );
+      }
+      if (abasEstoque.length > 1) {
+        alertas.push(
+          `Mais de uma aba de estoque na importação: ${abasEstoque.join('; ')}. ` +
+          'Se for o mesmo estoque repetido, o saldo entra em dobro.'
+        );
+      }
       if (stats.abasIgnoradas.length > 0) {
         alertas.push(`Abas ignoradas (sem cabeçalho reconhecido): ${stats.abasIgnoradas.join(', ')}`);
       }
@@ -4358,13 +4572,23 @@
           arquivos: [],
           abasLidas: [],
           abasIgnoradas: [],
+          abasGiro: [],
+          abasEstoque: [],
+          arquivosRepetidos: [],
           duplicadosMesclados: 0,
           colunasEncontradas: new Set()
         };
+        const arquivosVistos = new Set();
 
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
           statsImportacao.arquivos.push(file.name);
+          const assinaturaArquivo = `${file.name}|${file.size}`;
+          if (arquivosVistos.has(assinaturaArquivo)) {
+            statsImportacao.arquivosRepetidos.push(file.name);
+          } else {
+            arquivosVistos.add(assinaturaArquivo);
+          }
           const buffer = await file.arrayBuffer();
           const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
 
@@ -4405,6 +4629,15 @@
               continue;
             }
             statsImportacao.abasLidas.push(`${file.name} / ${sheetName}`);
+            const tipoAba = classificarAbaImportacao({
+              colFat, colCompraVal, colCompraQtd, colEstoque
+            });
+            if (tipoAba === 'giro' || tipoAba === 'mista') {
+              statsImportacao.abasGiro.push(`${file.name} / ${sheetName}`);
+            }
+            if (tipoAba === 'estoque' || tipoAba === 'mista') {
+              statsImportacao.abasEstoque.push(`${file.name} / ${sheetName}`);
+            }
             if (colEstoque !== -1) statsImportacao.colunasEncontradas.add('estoque');
             if (colFat !== -1) statsImportacao.colunasEncontradas.add('faturamento');
             if (colQtd !== -1) statsImportacao.colunasEncontradas.add('quantidade');
@@ -4544,6 +4777,9 @@
           arquivos: statsImportacao.arquivos,
           abasLidas: statsImportacao.abasLidas,
           abasIgnoradas: statsImportacao.abasIgnoradas,
+          abasGiro: statsImportacao.abasGiro,
+          abasEstoque: statsImportacao.abasEstoque,
+          arquivosRepetidos: statsImportacao.arquivosRepetidos,
           totalLinhasLidas,
           duplicadosMesclados: statsImportacao.duplicadosMesclados,
           colunasFaltando: ['estoque', 'faturamento', 'quantidade']
@@ -4574,6 +4810,9 @@
           if (!continuar) return;
         }
 
+        const { produtosAnteriores: produtosAnterioresImportacao } =
+          prepararSubstituicaoImportacao(allUploadedProducts, listaFinal);
+
         // Substitui integralmente os dados anteriores sem mesclar saldos/vendas residuais
         allUploadedProducts = [];
         rawProducts = [];
@@ -4584,7 +4823,6 @@
         currentDisplayedProducts = [];
         selectedCompraKeys.clear();
 
-        const produtosAnterioresImportacao = allUploadedProducts;
         allUploadedProducts = listaFinal;
         switchTab('planejamento-compras');
         aplicarFiltrosBase(true, true);
@@ -5068,7 +5306,7 @@
       const htmlRows = [];
       baixoGiroGruposList.forEach((g, idx) => {
         const isExpanded = expandedMenoresGrupos.has(g.name);
-        const safeGroup = escapeHtml(g.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+        const grupoCodificado = codificarValorAtributo(g.name);
         const itensDoGrupo = rawProducts
           .filter(p => (p.Grupo || 'OUTROS') === g.name && itemLocalPermitidoBaixoGiro(p))
           .sort((a, b) => (a.Faturamento || 0) - (b.Faturamento || 0));
@@ -5079,7 +5317,7 @@
           : '<span class="bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] font-semibold">Monitorar Cobertura</span>';
 
         htmlRows.push(`
-          <tr onclick="toggleGrupoBaixoGiro('${safeGroup}')" class="cursor-pointer transition ${isExpanded ? 'bg-amber-500/10' : 'hover:bg-brand-cardHover/60'}">
+          <tr data-grupo="${grupoCodificado}" onclick="toggleGrupoBaixoGiro(decodeURIComponent(this.dataset.grupo))" class="cursor-pointer transition ${isExpanded ? 'bg-amber-500/10' : 'hover:bg-brand-cardHover/60'}">
             <td class="py-3 px-3 font-mono text-brand-muted">
               <i class="fa-solid ${isExpanded ? 'fa-chevron-down text-amber-400' : 'fa-chevron-right text-brand-muted'} mr-1.5 text-[10px]"></i>
               ${idx + 1}º
@@ -5228,7 +5466,7 @@
 
       container.innerHTML = top5.map((g, idx) => {
         const isExpanded = expandedTopGrupos.has(g.name);
-        const safeGroup = escapeHtml(g.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+        const grupoCodificado = codificarValorAtributo(g.name);
         const produtosDoGrupo = rawProducts
           .filter(p => (p.Grupo || 'OUTROS') === g.name)
           .sort((a, b) => (b.Faturamento || 0) - (a.Faturamento || 0));
@@ -5237,7 +5475,7 @@
 
         return `
           <div class="rounded-xl bg-brand-bg/70 border ${isExpanded ? 'border-indigo-500/60' : 'border-brand-border/80'} overflow-hidden transition">
-            <div onclick="toggleTopGrupoDetalhe('${safeGroup}')" class="p-3 cursor-pointer hover:bg-brand-cardHover/60 flex items-center justify-between gap-2 transition">
+            <div data-grupo="${grupoCodificado}" onclick="toggleTopGrupoDetalhe(decodeURIComponent(this.dataset.grupo))" class="p-3 cursor-pointer hover:bg-brand-cardHover/60 flex items-center justify-between gap-2 transition">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
                   <i class="fa-solid ${isExpanded ? 'fa-chevron-down text-indigo-400' : 'fa-chevron-right text-brand-muted'} text-[10px]"></i>
