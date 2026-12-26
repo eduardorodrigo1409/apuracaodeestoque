@@ -1887,3 +1887,12 @@ describe('estoqueAusenteEhZero e aplicarRegrasLocaisEstoque', () => {
     assert.equal(resultado[0].Código, 1757);
   });
 });
+
+describe('peso do tubo industrial 1757', () => {
+  it('card 5,8 kg/un e saída 1.885 kg = 325 un', () => {
+    assert.equal(api.rotuloPesoPlanejamento(5.8, '', 'TUBO INDUSTRIAL 1.1/4 X 18'), 'Peso: 5,8 kg/un');
+    const sec = api.quantidadeSecundariaPlanejamento(1885, 'kg', 5.8, '', 'TUBO INDUSTRIAL 1.1/4 X 18');
+    assert.equal(sec.un, 'un');
+    assert.ok(Math.abs(sec.valor - 325) < 0.001);
+  });
+});
