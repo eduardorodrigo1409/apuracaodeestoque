@@ -210,6 +210,8 @@ const FUNCOES = [
   'calcularEstoqueAtualPlanejamento',
   // Ajustes nos avisos aprovados em 2026-12-22
   'registrarChaveImportacao',
+  // Curva ABC por classe aprovada em 2026-12-26
+  'calcularCurvaABCClasse',
 ];
 
 const codigoExtraido = [
@@ -1469,5 +1471,74 @@ describe('avisos da importação — porca e código repetido por local', () => 
     ];
     assert.deepEqual(resultados, ['novo', 'outro-local', 'duplicado']);
     assert.equal(resultados.filter((r) => r === 'duplicado').length, 1);
+  });
+});
+
+// Curva ABC por classe (Edu, 26/12/2026): ao selecionar um grupo, a
+// Prioridade mostra o Pareto dentro da classe. Exemplo real do print dele:
+// TELHAS concentrada num item só.
+describe('calcularCurvaABCClasse', () => {
+  it('TELHAS do print: 1617 é A da classe, 2225 é B, resto com saída é C', () => {
+    const lista = [
+      { Código: 1617, Grupo: 'TELHAS', Faturamento: 49564.49 },
+      { Código: 2225, Grupo: 'TELHAS', Faturamento: 3661.66 },
+      { Código: 2340, Grupo: 'TELHAS', Faturamento: 3520.34 },
+      { Código: 2311, Grupo: 'TELHAS', Faturamento: 1030.00 },
+      { Código: 2337, Grupo: 'TELHAS', Faturamento: 636.12 },
+      { Código: 2189, Grupo: 'TELHAS', Faturamento: 265.05 },
+      { Código: 2194, Grupo: 'TELHAS', Faturamento: 182.00 },
+      { Código: 576, Grupo: 'TELHAS', Faturamento: 0 },
+    ];
+    api.calcularCurvaABCClasse(lista);
+    assert.deepEqual(
+      lista.map(p => p.CurvaABCClasse),
+      ['Curva A', 'Curva B', 'Curva C', 'Curva C', 'Curva C', 'Curva C', 'Curva C', 'Sem Saída']
+    );
+  });
+
+  it('cada grupo tem seu próprio Pareto, sem misturar totais', () => {
+    const lista = [
+      { Código: 1, Grupo: 'GRANDE', Faturamento: 100000 },
+      { Código: 2, Grupo: 'PEQUENO', Faturamento: 80 },
+      { Código: 3, Grupo: 'PEQUENO', Faturamento: 15 },
+      { Código: 4, Grupo: 'PEQUENO', Faturamento: 5 },
+    ];
+    api.calcularCurvaABCClasse(lista);
+    // No global, os itens do grupo pequeno seriam C; na classe, 80/100 é A.
+    assert.equal(lista[1].CurvaABCClasse, 'Curva A');
+    assert.equal(lista[2].CurvaABCClasse, 'Curva B');
+    assert.equal(lista[3].CurvaABCClasse, 'Curva C');
+  });
+
+  it('item que cruza os 70% fecha a Curva A (grupo concentrado tem A)', () => {
+    const lista = [
+      { Código: 1, Grupo: 'G', Faturamento: 84 },
+      { Código: 2, Grupo: 'G', Faturamento: 16 },
+    ];
+    api.calcularCurvaABCClasse(lista);
+    assert.equal(lista[0].CurvaABCClasse, 'Curva A');
+    assert.equal(lista[1].CurvaABCClasse, 'Curva B');
+  });
+
+  it('grupo sem nenhuma saída fica todo Sem Saída', () => {
+    const lista = [
+      { Código: 1, Grupo: 'G', Faturamento: 0 },
+      { Código: 2, Grupo: 'G', Faturamento: -10 },
+    ];
+    api.calcularCurvaABCClasse(lista);
+    assert.deepEqual(lista.map(p => p.CurvaABCClasse), ['Sem Saída', 'Sem Saída']);
+  });
+
+  it('não altera a curva global nem a ordem da lista', () => {
+    const lista = [
+      { Código: 2, Grupo: 'G', Faturamento: 10, CurvaABC: 'Curva C' },
+      { Código: 1, Grupo: 'G', Faturamento: 90, CurvaABC: 'Curva A' },
+    ];
+    api.calcularCurvaABCClasse(lista);
+    assert.deepEqual(lista.map(p => p.Código), [2, 1]);
+    assert.deepEqual(lista.map(p => p.CurvaABC), ['Curva C', 'Curva A']);
+    assert.equal(lista[1].CurvaABCClasse, 'Curva A');
+    // Acumulado antes dele já é 90%: fora da faixa B (< 90%).
+    assert.equal(lista[0].CurvaABCClasse, 'Curva C');
   });
 });

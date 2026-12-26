@@ -114,6 +114,8 @@
     body.modo-claro .nav-tab.active { color: #0F172A !important; }
     body.modo-claro .hover\:text-white:hover { color: #0F172A !important; }
     body.modo-claro .hover\:bg-brand-cardHover:hover { background-color: #E2E8F0 !important; }
+    /* Botão "Mais Análises" selecionado ganha text-white no JS; no claro a fonte tem que ficar escura */
+    body.modo-claro #btnMoreAnalyses, body.modo-claro #btnMoreAnalyses span { color: #0F172A !important; }
     html:has(body.modo-claro):fullscreen { background-color: #EEF2F7; }
     ::-webkit-scrollbar-thumb {
       background: #232F48;
@@ -1244,7 +1246,7 @@
                   <th class="py-3 px-3 text-right">Custo Unit.</th>
                   <th class="py-3 px-3 text-right">Qtd Disponível</th>
                   <th class="py-3 px-3 text-right">Cobertura (Dias)</th>
-                  <th class="py-3 px-3 text-center">Prioridade Compra</th>
+                  <th class="py-3 px-3 text-center" id="prioridadeCompraHeader">Prioridade Compra</th>
                 </tr>
               </thead>
               <tbody id="productsTableBody" class="divide-y divide-brand-border/40"></tbody>
@@ -4269,6 +4271,38 @@
       }
     });
 
+    // Curva ABC (Pareto) dentro de cada classe/grupo: mesmos limites da curva
+    // global (A até 70% acumulado das saídas do grupo, B até 90%, C o resto),
+    // mas o total de referência é só o do grupo. O item que cruza o limite
+    // entra na classe que ele fecha (classifica pelo acumulado ANTES dele),
+    // senão um grupo concentrado, como TELHAS, ficaria sem nenhum Curva A.
+    // A curva global (CurvaABC) não muda.
+    function calcularCurvaABCClasse(lista) {
+      const porGrupo = new Map();
+      (lista || []).forEach(p => {
+        const grupo = p.Grupo || p.grupo || '';
+        if (!porGrupo.has(grupo)) porGrupo.set(grupo, []);
+        porGrupo.get(grupo).push(p);
+      });
+      porGrupo.forEach(itens => {
+        const ordenados = [...itens].sort((a, b) => (b.Faturamento || 0) - (a.Faturamento || 0));
+        const totalGrupo = ordenados.reduce((acc, p) => acc + Math.max(p.Faturamento || 0, 0), 0);
+        let acum = 0;
+        ordenados.forEach(p => {
+          if ((p.Faturamento || 0) <= 0 || totalGrupo <= 0) {
+            p.CurvaABCClasse = 'Sem Saída';
+            return;
+          }
+          const pctAntes = (acum / totalGrupo) * 100;
+          if (pctAntes < 70) p.CurvaABCClasse = 'Curva A';
+          else if (pctAntes < 90) p.CurvaABCClasse = 'Curva B';
+          else p.CurvaABCClasse = 'Curva C';
+          acum += p.Faturamento;
+        });
+      });
+      return lista;
+    }
+
     // Mantém todos os itens das planilhas enviadas (sem descartar linhas de vendas
     // por causa do Local em ESTOQUE.xlsx), cruzando estoque/custo quando disponível
     // e ignorando apenas códigos de uso e consumo (2329, 2330, 2331).
@@ -4336,6 +4370,8 @@
           else p.CurvaABC = 'Curva C';
         }
       });
+
+      calcularCurvaABCClasse(parsedList);
 
       deadstockList = calcularListaEstoqueParado(parsedList);
       displayedDeadstockList = [...deadstockList];
@@ -5619,16 +5655,28 @@
     function renderProductsTable(list) {
       currentDisplayedProducts = list || [];
       const tbody = document.getElementById('productsTableBody');
+      // Com um grupo/classe selecionado, a Prioridade mostra a curva ABC
+      // dentro daquela classe; em "Todos os Grupos", a curva global.
+      const grupoSelecionado = document.getElementById('categoryFilter')?.value || 'ALL';
+      const curvaDaClasse = grupoSelecionado !== 'ALL';
+      const headerPrioridade = document.getElementById('prioridadeCompraHeader');
+      if (headerPrioridade) {
+        headerPrioridade.textContent = curvaDaClasse ? 'Prioridade Compra (Classe)' : 'Prioridade Compra';
+        headerPrioridade.title = curvaDaClasse
+          ? `Curva ABC calculada só dentro de ${grupoSelecionado}`
+          : 'Curva ABC calculada no total geral';
+      }
       if (!list || list.length === 0) {
         tbody.innerHTML = '<tr><td colspan="12" class="text-center py-6 text-brand-muted">Nenhum produto encontrado para o filtro aplicado.</td></tr>';
         return;
       }
 
       tbody.innerHTML = list.map((p, idx) => {
+        const curva = curvaDaClasse ? (p.CurvaABCClasse || p.CurvaABC) : p.CurvaABC;
         let badge = '<span class="bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded text-[10px]">Curva C</span>';
-        if (p.CurvaABC === 'Curva A') badge = '<span class="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold">Curva A</span>';
-        else if (p.CurvaABC === 'Curva B') badge = '<span class="bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded text-[10px] font-semibold">Curva B</span>';
-        else if (p.CurvaABC === 'Sem Saída') badge = '<span class="bg-rose-500/15 text-rose-400 px-2 py-0.5 rounded text-[10px]">Sem Saída</span>';
+        if (curva === 'Curva A') badge = '<span class="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold">Curva A</span>';
+        else if (curva === 'Curva B') badge = '<span class="bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded text-[10px] font-semibold">Curva B</span>';
+        else if (curva === 'Sem Saída') badge = '<span class="bg-rose-500/15 text-rose-400 px-2 py-0.5 rounded text-[10px]">Sem Saída</span>';
 
         const cobText = (p.Estoque || 0) <= 0 ? '0d' : (p.DiasCobertura === 999 ? 'Sem giro' : `${p.DiasCobertura}d`);
         const isKgCompra = isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isItemQuilo(p);
@@ -5769,7 +5817,8 @@
         'Custo Unit. (R$)': Number(((p.CustoPosicao || p.CustoVenda || 0)).toFixed(2)),
         'Qtd Disponível': formatQtdDisponivelExport(p),
         'Cobertura (Dias)': (p.Estoque || 0) <= 0 ? 0 : p.DiasCobertura,
-        'Curva ABC': p.CurvaABC
+        'Curva ABC': p.CurvaABC,
+        'Curva ABC (Classe)': p.CurvaABCClasse || p.CurvaABC
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
