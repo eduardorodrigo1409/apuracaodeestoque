@@ -1536,6 +1536,22 @@
       return false;
     }
 
+    // Regra de Edu (2026-12-26): a classe 20103 - VERGALHAO BOBINA CA 60
+    // não é mais utilizada; desconsiderar SÓ no Planejamento de Compras
+    // (Cobertura e demais telas continuam mostrando). Códigos do print do
+    // Sankhya dele; o nome/grupo cobre item novo da mesma classe e o
+    // histórico, que não traz grupo.
+    const CODIGOS_BOBINA_CA60 = new Set([1945, 1948, 1951, 1954, 2110]);
+
+    function isClasseBobinaCA60(codigo = 0, produto = '', grupo = '') {
+      const cod = parseInt(codigo) || 0;
+      if (CODIGOS_BOBINA_CA60.has(cod)) return true;
+      const combinado = `${normalizeText(produto)} ${normalizeText(grupo)}`.replace(/[-_]/g, ' ');
+      if (combinado.includes('BOBINA CA 60') || combinado.includes('BOBINA CA60')) return true;
+      if (combinado.includes('VERGALHAO ROLO CA 60') || combinado.includes('VERGALHAO ROLO CA60')) return true;
+      return false;
+    }
+
     const CODIGOS_USO_CONSUMO_IGNORADOS = new Set([2329, 2330, 2331]);
 
     function isCodigoIgnoradoCompras(codigo = 0) {
@@ -3718,7 +3734,7 @@
 
       const mesesPresentesHistorico = new Set(
         (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, ''))
+          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, '') && !isClasseBobinaCA60(p.codigo, p.produto, ''))
           .map(p => String(p.mes || '').trim())
       );
 
@@ -3731,6 +3747,7 @@
           const cod = parseInt(p.codigo) || 0;
 
           if (isMateriaPrimaItem(cod, p.produto, '')) return;
+          if (isClasseBobinaCA60(cod, p.produto, '')) return;
           if (isProdutoFabricacaoPropria(p.produto, '', cod)) return;
 
           const key = cod > 0 ? `C_${cod}` : p.produto;
@@ -3762,6 +3779,7 @@
         if (cod <= 0) return;
         if (isUsoConsumoIgnorado(cod, itemAtual.Produto, itemAtual.Grupo)) return;
         if (isMateriaPrimaItem(cod, itemAtual.Produto, itemAtual.Grupo)) return;
+        if (isClasseBobinaCA60(cod, itemAtual.Produto, itemAtual.Grupo)) return;
         if (isProdutoFabricacaoPropria(itemAtual.Produto, itemAtual.Grupo, cod)) return;
         const cVal = Number(itemAtual.ValorCompra) || 0;
         const cQtd = Number(itemAtual.QtdCompra) || 0;
@@ -3783,7 +3801,7 @@
       });
 
       return Object.values(prodMap)
-        .filter(p => !isUsoConsumoIgnorado(p.codigo, p.produto, ''))
+        .filter(p => !isUsoConsumoIgnorado(p.codigo, p.produto, '') && !isClasseBobinaCA60(p.codigo, p.produto, ''))
         .map(p => {
           const mediaQtdMes = divisorDinamico > 0 ? (p.qtdTotal / divisorDinamico) : 0;
           const consumoDiario = mediaQtdMes / 30;

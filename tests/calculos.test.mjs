@@ -150,6 +150,7 @@ function extractDeclaration(src, name) {
 const DECLARACOES = [
   'CODIGOS_MATERIA_PRIMA',
   'CODIGOS_USO_CONSUMO_IGNORADOS',
+  'CODIGOS_BOBINA_CA60',
   'PESOS_UNITARIOS_POR_CODIGO',
   'CODIGOS_BOBINA_GALV_UN',
   'pesosUnitariosCustom',
@@ -216,6 +217,8 @@ const FUNCOES = [
   'criarDebounce',
   'gravarPayloadSimulador',
   'decidirConflitoVersaoOperacao',
+  // Classe bobina CA60 fora do Planejamento (Edu, 2026-12-26)
+  'isClasseBobinaCA60',
 ];
 
 const codigoExtraido = [
@@ -1665,5 +1668,30 @@ describe('validarArquivoBackup — formato interno e tamanho', () => {
     const b2 = backupValido();
     b2.documentos.operacao_atual = 'texto';
     assert.equal(api.validarArquivoBackup(b2).ok, false);
+  });
+});
+
+// Classe 20103 VERGALHAO BOBINA CA 60 fora do Planejamento (Edu, 26/12/2026,
+// print do Sankhya): não utilizam mais a classe; Cobertura continua mostrando.
+describe('isClasseBobinaCA60', () => {
+  it('códigos do print do Sankhya são da classe', () => {
+    for (const cod of [1945, 1948, 1951, 1954, 2110]) {
+      assert.equal(api.isClasseBobinaCA60(cod, '', ''), true, `código ${cod}`);
+    }
+  });
+
+  it('nome do produto identifica a classe mesmo sem grupo (histórico)', () => {
+    assert.equal(api.isClasseBobinaCA60(0, 'VERGALHAO ROLO CA-60 6.0MM', ''), true);
+    assert.equal(api.isClasseBobinaCA60(9999, 'BOBINA CA 60 4.2MM', 'SEMI ACABADO'), true);
+  });
+
+  it('grupo da classe identifica item novo', () => {
+    assert.equal(api.isClasseBobinaCA60(9999, 'ITEM NOVO', '20103 - VERGALHAO BOBINA CA 60'), true);
+  });
+
+  it('vergalhão reto e bobina galvanizada NÃO são da classe', () => {
+    assert.equal(api.isClasseBobinaCA60(1950, 'VERGALHAO CA-60 5.0MM RETO 12M', 'VERGALHAO'), false);
+    assert.equal(api.isClasseBobinaCA60(0, 'BOBINA GALVANIZADA 0.43MM', 'BOBINA GALV'), false);
+    assert.equal(api.isClasseBobinaCA60(481, 'COLUNA 8.0MM (7X14)', 'COLUNAS'), false);
   });
 });
