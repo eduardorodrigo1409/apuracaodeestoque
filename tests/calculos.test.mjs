@@ -1806,3 +1806,17 @@ describe('quantidadeSecundariaPlanejamento — metalon', () => {
     assert.ok(Math.abs(sec.valor - 2209.68) < 0.01);
   });
 });
+
+describe('quantidadeSecundariaPlanejamento — chapa em bobina (metros)', () => {
+  it('379: 662 m x 2,8 kg/m = 1.853,6 kg; sugestão 490 m = 1.372 kg', () => {
+    const est = api.quantidadeSecundariaPlanejamento(662, 'un', 2.8, '', 'CHAPA GALVANIZADA EM BOBINA 0,80M');
+    assert.equal(est.un, 'kg');
+    assert.ok(Math.abs(est.valor - 1853.6) < 0.001);
+    const sug = api.quantidadeSecundariaPlanejamento(490, 'un', 2.8, '', 'CHAPA GALVANIZADA EM BOBINA 0,80M');
+    assert.ok(Math.abs(sug.valor - 1372) < 0.001);
+  });
+
+  it('bobina CA-60 continua sem secundária', () => {
+    assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'VERGALHAO BOBINA CA-60 6.0MM'), null);
+  });
+});

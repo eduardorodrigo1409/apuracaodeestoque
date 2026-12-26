@@ -3763,6 +3763,11 @@
       if (!Number.isFinite(v) || pu <= 0) return null;
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       const un = String(unHistorico || '').trim().toLowerCase();
+      // Chapa em bobina é vendida em metros e comprada em kg (Edu,
+      // 2026-12-26): o peso da tabela é kg por metro (379: 2,8 kg/m),
+      // então mostra os kg embaixo dos metros.
+      const ehChapaBobina = combinado.includes('CHAPA') && combinado.includes('BOBINA');
+      if (ehChapaBobina && un === 'un') return { valor: v * pu, un: 'kg' };
       // Rolo, bobina e fio-máquina não têm peça: sem secundária.
       if (combinado.includes('ROLO') || combinado.includes('BOBINA') || combinado.includes('FIO MAQUINA')) return null;
       if (un === 'kg') return { valor: v / pu, un: 'un' };
@@ -4151,7 +4156,8 @@
             : 'text-brand-muted';
 
           const qtdComSecundaria = (valor, sufixo = '') => {
-            const principal = `${formatNum(valor, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}${sufixo}`;
+            const rotuloUn = /CHAPA/.test(normalizeText(p.produto)) && /BOBINA/.test(normalizeText(p.produto)) && p.un === 'un' ? 'm' : p.un;
+            const principal = `${formatNum(valor, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${rotuloUn}${sufixo}`;
             const sec = quantidadeSecundariaPlanejamento(valor, p.un, p.pesoUnitarioPlanejamento, '', p.produto);
             if (!sec) return principal;
             const secTxt = sec.un === 'kg'
