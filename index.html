@@ -800,13 +800,14 @@
                   <th class="py-3 px-2.5 text-right">Estoque Atual</th>
                   <th class="py-3 px-2 text-right">Cobertura</th>
                   <th class="py-3 px-2.5 text-right text-amber-300">Sugestão Compra</th>
+                  <th class="py-3 px-2.5 text-right">Custo KG</th>
                   <th class="py-3 px-2.5 text-right">Custo Unit.</th>
                   <th class="py-3 px-2.5 text-right text-emerald-300">Valor Est.</th>
                   <th class="py-3 px-2.5 text-center">Status Compra</th>
                 </tr>
               </thead>
               <tbody id="histProdutosBody" class="divide-y divide-brand-border/40">
-                <tr><td colspan="12" class="text-center py-8 text-brand-muted">Aguardando base histórica.</td></tr>
+                <tr><td colspan="13" class="text-center py-8 text-brand-muted">Aguardando base histórica.</td></tr>
               </tbody>
             </table>
           </div>
@@ -3693,6 +3694,7 @@
         'Estoque Atual': p.estoqueAtual !== null ? Number(p.estoqueAtual.toFixed(p.un === 'kg' ? 3 : 2)) : '',
         'Cobertura (Dias)': p.coberturaDiasHist !== null ? p.coberturaDiasHist : '',
         'Qtd Sugerida Compra': Number((p.sugestaoCompra || 0).toFixed(p.un === 'kg' ? 3 : 2)),
+        'Custo KG (R$)': p.custoKg > 0 ? Number(p.custoKg.toFixed(2)) : '',
         'Custo Unit. (R$)': p.custoUnitario > 0 ? Number(p.custoUnitario.toFixed(2)) : '',
         'Valor Estimado (R$)': Number((p.valorEstimadoCompra || 0).toFixed(2)),
         'Status Compra': statusLabelMap[p.statusCode] || p.statusCode
@@ -3877,6 +3879,10 @@
             prodAtualObj ? prodAtualObj.UnidadeEstoque : '', origemPeso
           );
           const valorEstimadoCompra = (sugestaoCompra || 0) * custoUnitario;
+          // Coluna Custo KG (Edu, 2026-12-26): último custo por kg ao lado
+          // do custo por peça/unidade. Só quando o custo base é por kg
+          // (item em kg ou convertido); item em UN puro fica sem custo kg.
+          const custoKg = (custoBase > 0 && (p.un === 'kg' || custoUnitario !== custoBase)) ? custoBase : null;
 
           return {
             ...p,
@@ -3885,6 +3891,7 @@
             coberturaDiasHist,
             sugestaoCompra,
             custoUnitario,
+            custoKg,
             custoCompraUnit,
             compraRecenteVal,
             compraRecenteQtd,
@@ -4116,6 +4123,10 @@
               : `<span class="text-brand-muted">0</span>`)
             : '-';
 
+          const custoKgHtml = p.custoKg > 0
+            ? `<span class="text-brand-muted">${formatBRL(p.custoKg)}</span>`
+            : `<span class="text-brand-muted/50">-</span>`;
+
           const custoUnitHtml = p.custoUnitario > 0
             ? `<span class="text-brand-muted">${formatBRL(p.custoUnitario)}</span>`
             : `<span class="text-brand-muted/50">-</span>`;
@@ -4144,6 +4155,7 @@
                 ${p.coberturaDiasHist !== null ? `${p.coberturaDiasHist} dias` : '-'}
               </td>
               <td class="py-2.5 px-2.5 text-right font-mono">${sugestaoHtml}</td>
+              <td class="py-2.5 px-2.5 text-right font-mono">${custoKgHtml}</td>
               <td class="py-2.5 px-2.5 text-right font-mono">${custoUnitHtml}</td>
               <td class="py-2.5 px-2.5 text-right font-mono">${valorEstHtml}</td>
               <td class="py-2.5 px-2.5 text-center">${statusBadge}</td>
@@ -4151,7 +4163,7 @@
           `;
         }).join('');
       } else {
-        prodBody.innerHTML = '<tr><td colspan="12" class="text-center py-8 text-brand-muted">Nenhum produto encontrado para o período ou filtro selecionado.</td></tr>';
+        prodBody.innerHTML = '<tr><td colspan="13" class="text-center py-8 text-brand-muted">Nenhum produto encontrado para o período ou filtro selecionado.</td></tr>';
       }
     }
 
@@ -4202,6 +4214,7 @@
             'Estoque Atual': p.estoqueAtual !== null ? Number(p.estoqueAtual.toFixed(dec)) : '',
             'Cobertura Estimada (Dias)': p.coberturaDiasHist !== null ? p.coberturaDiasHist : '',
             [`Sugestão Compra (LT ${leadTimeDias}d + Alvo ${periodoEstoqueDias}d)`]: p.sugestaoCompra !== null ? Number(p.sugestaoCompra.toFixed(dec)) : '',
+            'Custo KG (R$)': p.custoKg > 0 ? Number(p.custoKg.toFixed(2)) : '',
             'Custo Unit. (R$)': custoUnit > 0 ? Number(custoUnit.toFixed(2)) : '',
             'Valor Estimado Compra (R$)': Number(((p.sugestaoCompra || 0) * custoUnit).toFixed(2)),
             'Status Compra': statusLabelMap[p.statusCode] || p.statusCode
