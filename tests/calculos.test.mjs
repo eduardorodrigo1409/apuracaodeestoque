@@ -223,6 +223,7 @@ const FUNCOES = [
   'calcularCustoBarraVergalhao',
   'quantidadeSecundariaPlanejamento',
   'rotuloPesoPlanejamento',
+  'isEletrodoOuPrego',
 ];
 
 const codigoExtraido = [
@@ -1836,5 +1837,21 @@ describe('rotuloPesoPlanejamento', () => {
     assert.equal(api.rotuloPesoPlanejamento(null, '', 'TELHA GALVALUME'), '');
     assert.equal(api.rotuloPesoPlanejamento(7.5, '', 'VERGALHAO ROLO CA-60 6.0MM'), '');
     assert.equal(api.rotuloPesoPlanejamento(7.5, '', 'VERGALHAO BOBINA CA-60'), '');
+  });
+});
+
+// Eletrodo e prego sempre em kg (Edu, 26/12/2026).
+describe('isEletrodoOuPrego', () => {
+  it('reconhece eletrodo e prego, sem confundir outros itens', () => {
+    assert.equal(api.isEletrodoOuPrego('', 'ELETRODO 6013 DENVER 2.50MM'), true);
+    assert.equal(api.isEletrodoOuPrego('', 'PREGO 2X12 (16X21)'), true);
+    assert.equal(api.isEletrodoOuPrego('', 'BARRA CHATA A36 7/8 X 3/16'), false);
+  });
+
+  it('sem quantidade secundária nem card de peso', () => {
+    assert.equal(api.quantidadeSecundariaPlanejamento(416, 'un', 1, '', 'ELETRODO 6013 DENVER 2.50MM'), null);
+    assert.equal(api.quantidadeSecundariaPlanejamento(557, 'un', 1, '', 'PREGO 2X12 (16X21)'), null);
+    assert.equal(api.rotuloPesoPlanejamento(1, '', 'ELETRODO 6013 DENVER 2.50MM'), '');
+    assert.equal(api.rotuloPesoPlanejamento(1, '', 'PREGO 2X12 (16X21)'), '');
   });
 });

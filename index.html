@@ -1812,6 +1812,12 @@
       return false;
     }
 
+    // Eletrodo e prego são sempre em kg, nada de unidade (Edu, 2026-12-26).
+    function isEletrodoOuPrego(grupo = '', produto = '') {
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      return combinado.includes('ELETRODO') || /\bPREGOS?\b/.test(combinado);
+    }
+
     // Todos os vergalhões e fios-máquina são medidos e controlados diretamente em kg
     function isVergalhaoOuFioMaquina(grupo = '', produto = '') {
       const gNorm = normalizeText(grupo).replace(/[-_]/g, ' ');
@@ -2364,7 +2370,7 @@
             items.push({
               codigo: cod,
               produto: nome,
-              un: isVergalhaoOuFioMaquina('', nome) ? 'kg' : 'UN',
+              un: (isVergalhaoOuFioMaquina('', nome) || isEletrodoOuPrego('', nome)) ? 'kg' : 'UN',
               qtd: qtdLiquida,
               faturamento: fatLiquido,
               qtdBruta,
@@ -3134,7 +3140,7 @@
               mes: String(r['Mês']).trim(),
               codigo: parseInt(r['Código']) || 0,
               produto: prodNome,
-              un: isVergalhaoOuFioMaquina('', prodNome) ? 'kg' : unRaw,
+              un: (isVergalhaoOuFioMaquina('', prodNome) || isEletrodoOuPrego('', prodNome)) ? 'kg' : unRaw,
               qtd: parseNumericValue(r['Quantidade']),
               faturamento: parseNumericValue(r['Faturamento (R$)'])
             };
@@ -3762,6 +3768,7 @@
       const pu = Number(puItem) || 0;
       if (!Number.isFinite(v) || pu <= 0) return null;
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      if (isEletrodoOuPrego(grupo, produto)) return null;
       const un = String(unHistorico || '').trim().toLowerCase();
       // Chapa em bobina é vendida em metros e comprada em kg (Edu,
       // 2026-12-26): o peso da tabela é kg por metro (379: 2,8 kg/m),
@@ -3781,6 +3788,7 @@
       const pu = Number(puItem) || 0;
       if (pu <= 0) return '';
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      if (isEletrodoOuPrego(grupo, produto)) return '';
       if (combinado.includes('ROLO') || combinado.includes('FIO MAQUINA')) return '';
       if (combinado.includes('BOBINA') && !combinado.includes('CHAPA')) return '';
       const pesoTxt = pu.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
@@ -3823,7 +3831,7 @@
 
           const key = cod > 0 ? `C_${cod}` : p.produto;
           if (!prodMap[key]) {
-            const isKgItem = isVergalhaoOuFioMaquina('', p.produto) || String(p.un || '').trim().toUpperCase() === 'ONU' || isTuboIndustrial('', p.produto);
+            const isKgItem = isVergalhaoOuFioMaquina('', p.produto) || isEletrodoOuPrego('', p.produto) || String(p.un || '').trim().toUpperCase() === 'ONU' || isTuboIndustrial('', p.produto);
             prodMap[key] = {
               key,
               codigo: cod,
@@ -3858,7 +3866,7 @@
 
         const key = `C_${cod}`;
         if (!prodMap[key]) {
-          const isKgAtual = isVergalhaoOuFioMaquina(itemAtual.Grupo, itemAtual.Produto) || isTuboIndustrial(itemAtual.Grupo, itemAtual.Produto);
+          const isKgAtual = isVergalhaoOuFioMaquina(itemAtual.Grupo, itemAtual.Produto) || isEletrodoOuPrego(itemAtual.Grupo, itemAtual.Produto) || isTuboIndustrial(itemAtual.Grupo, itemAtual.Produto);
           prodMap[key] = {
             key,
             codigo: cod,
