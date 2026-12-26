@@ -352,7 +352,7 @@
               type="text"
               id="searchInput"
               placeholder="Buscar SKU ou grupo..."
-              oninput="handleSearch(this.value)"
+              oninput="handleSearchDebounced(this.value)"
               class="w-full pl-7 pr-2 py-1 text-xs bg-brand-bg/80 border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-indigo-500 transition"
             >
           </div>
@@ -774,7 +774,7 @@
                   type="text"
                   id="histBuscaProduto"
                   placeholder="Filtrar código ou produto..."
-                  oninput="renderHistoricoView()"
+                  oninput="agendarRenderHistoricoBusca()"
                   class="w-full pl-8 pr-3 py-1.5 text-xs bg-brand-bg border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-cyan-400"
                 >
               </div>
@@ -1372,6 +1372,16 @@
       if (cancelBtn) cancelBtn.classList.add('hidden');
     }
 
+    // Debounce das buscas: espera parar de digitar antes de redesenhar
+    // tabelas com centenas de linhas (lote seguro 2026-12-26, item 1).
+    function criarDebounce(funcao, esperaMs, agendar = setTimeout, cancelar = clearTimeout) {
+      let timer = null;
+      return function (...args) {
+        if (timer !== null) cancelar(timer);
+        timer = agendar(() => { timer = null; funcao(...args); }, esperaMs);
+      };
+    }
+
     function mostrarAvisoSistema(mensagem, titulo = 'Aviso do Sistema') {
       const modal = document.getElementById('appNoticeModal');
       const titleEl = document.getElementById('appNoticeTitle');
@@ -1697,7 +1707,35 @@
       return { pesos, meta };
     }
 
-    async function salvarPesosCustomNoFirebase() {
+    // Fila serializada de salvamentos no Firebase: edições rápidas de peso
+    // disparavam backup+gravação em paralelo e uma gravação antiga podia
+    // terminar depois da nova e vencer (lote seguro 2026-12-26, item 3).
+    let filaSalvamentosFirebase = Promise.resolve();
+    function enfileirarSalvamentoFirebase(tarefa) {
+      const execucao = filaSalvamentosFirebase.then(tarefa, tarefa);
+      filaSalvamentosFirebase = execucao.catch(() => {});
+      return execucao;
+    }
+
+    // Conflito de versão da operação: só há conflito quando os dois carimbos
+    // existem e o remoto é mais novo que o carregado nesta aba (aba antiga
+    // salvando por cima de importação nova). Sem carimbo de um dos lados,
+    // não trava salvamento legítimo.
+    function decidirConflitoVersaoOperacao(updatedAtRemoto, updatedAtCarregado) {
+      const remoto = Date.parse(updatedAtRemoto || '');
+      const carregado = Date.parse(updatedAtCarregado || '');
+      if (!Number.isFinite(remoto) || !Number.isFinite(carregado)) return false;
+      return remoto > carregado;
+    }
+
+    // Carimbo da operacao_atual que esta aba carregou/salvou por último.
+    let operacaoUpdatedAtCarregado = null;
+
+    function salvarPesosCustomNoFirebase() {
+      return enfileirarSalvamentoFirebase(() => salvarPesosCustomNoFirebaseInterno());
+    }
+
+    async function salvarPesosCustomNoFirebaseInterno() {
       salvarPesosCustomLocal();
       try {
         // Backup do documento atual antes de gravar (pesos_unitarios_custom_backup).
@@ -2497,13 +2535,74 @@
 
     const DOCUMENTOS_BACKUP = ['operacao_atual', 'historico_consolidado', 'pesos_unitarios_custom'];
 
+    // Valida formato interno e tamanho de TODOS os documentos antes de a
+    // restauração gravar qualquer um: arquivo com documento malformado é
+    // recusado sem alterar nada, em vez de restaurar pela metade e misturar
+    // versões (lote seguro 2026-12-26, item 4).
     function validarArquivoBackup(obj) {
-      if (!obj || typeof obj !== 'object') return { ok: false, erro: 'O arquivo não contém um backup válido.' };
-      if (obj.origem !== 'apuracaodeestoque' || !obj.documentos || typeof obj.documentos !== 'object') {
+      const ehObjetoSimples = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+      const ehDataValida = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
+      const listaDeObjetos = (v) => Array.isArray(v) && v.every(ehObjetoSimples);
+      const tamanhoBytes = (v) => {
+        try { return unescape(encodeURIComponent(JSON.stringify(v))).length; }
+        catch (e) { return Infinity; }
+      };
+
+      if (!ehObjetoSimples(obj)) return { ok: false, erro: 'O arquivo não contém um backup válido.' };
+      if (obj.origem !== 'apuracaodeestoque' || !ehObjetoSimples(obj.documentos)) {
         return { ok: false, erro: 'Este arquivo não é um backup do painel (formato não reconhecido).' };
       }
-      const presentes = DOCUMENTOS_BACKUP.filter(nome => obj.documentos[nome] && typeof obj.documentos[nome] === 'object');
+      if (obj.versaoFormato !== undefined && obj.versaoFormato !== 1) {
+        return { ok: false, erro: 'Este backup é de uma versão de formato não reconhecida (' + obj.versaoFormato + '). Nada foi alterado.' };
+      }
+      if (obj.exportadoEm !== undefined && !ehDataValida(obj.exportadoEm)) {
+        return { ok: false, erro: 'Este backup tem data de exportação inválida. Nada foi alterado.' };
+      }
+      const presentes = DOCUMENTOS_BACKUP.filter(nome => obj.documentos[nome] !== undefined);
       if (presentes.length === 0) return { ok: false, erro: 'O backup não contém nenhum documento do painel.' };
+
+      for (const nome of presentes) {
+        const doc = obj.documentos[nome];
+        const invalido = (detalhe) => ({
+          ok: false,
+          erro: 'O documento ' + nome + ' do backup está inválido (' + detalhe + '). Nada foi alterado.'
+        });
+        if (!ehObjetoSimples(doc)) return invalido('não é um objeto');
+        if (tamanhoBytes(doc) > 1048576) return invalido('maior que o limite de ~1 MiB do Firestore');
+        if (doc.updatedAt !== undefined && doc.updatedAt !== null && !ehDataValida(doc.updatedAt)) {
+          return invalido('updatedAt não é uma data válida');
+        }
+        if (nome === 'operacao_atual') {
+          if (!listaDeObjetos(doc.products)) return invalido('products não é uma lista de produtos');
+          if (doc.dataInicial !== undefined && typeof doc.dataInicial !== 'string') return invalido('dataInicial não é texto');
+          if (doc.dataFinal !== undefined && typeof doc.dataFinal !== 'string') return invalido('dataFinal não é texto');
+          if (doc.incluirSucataBobina !== undefined && typeof doc.incluirSucataBobina !== 'boolean') {
+            return invalido('incluirSucataBobina não é verdadeiro/falso');
+          }
+        } else if (nome === 'historico_consolidado') {
+          if (!listaDeObjetos(doc.resumo)) return invalido('resumo não é uma lista de meses');
+          if (!listaDeObjetos(doc.produtosMes)) return invalido('produtosMes não é uma lista de produtos por mês');
+          const mesInvalido = [...doc.resumo, ...doc.produtosMes]
+            .some(item => item.mes !== undefined && !/^\d{4}-\d{2}$/.test(String(item.mes)));
+          if (mesInvalido) return invalido('há mês fora do formato AAAA-MM');
+        } else if (nome === 'pesos_unitarios_custom') {
+          if (doc.pesos === undefined && doc.pesosMeta === undefined) {
+            return invalido('não traz pesos nem pesosMeta');
+          }
+          if (doc.pesos !== undefined) {
+            if (!ehObjetoSimples(doc.pesos)) return invalido('pesos não é um objeto');
+            const pesoInvalido = Object.values(doc.pesos)
+              .some(v => !Number.isFinite(Number(v)) || Number(v) <= 0);
+            if (pesoInvalido) return invalido('há peso não numérico ou menor/igual a zero');
+          }
+          if (doc.pesosMeta !== undefined) {
+            if (!ehObjetoSimples(doc.pesosMeta)) return invalido('pesosMeta não é um objeto');
+            if (!Object.values(doc.pesosMeta).every(ehObjetoSimples)) {
+              return invalido('há registro de pesosMeta malformado');
+            }
+          }
+        }
+      }
       return { ok: true, documentos: presentes };
     }
 
@@ -2561,10 +2660,14 @@
         linhas.push('', 'Os dados atuais serão substituídos. Antes disso, uma cópia do estado atual é salva automaticamente nos documentos de backup.');
         const confirmar = await mostrarConfirmacaoSistema(linhas.join('\n'), 'Restaurar Backup', 'Restaurar', 'Cancelar');
         if (!confirmar) return;
-        for (const nome of validacao.documentos) {
-          await salvarBackupDocumento(nome);
-          await db.collection('dashboard_superaco').doc(nome).set(obj.documentos[nome]);
-        }
+        // Na mesma fila dos demais salvamentos: um salvamento de peso ou de
+        // operação em andamento não grava por cima do backup restaurado.
+        await enfileirarSalvamentoFirebase(async () => {
+          for (const nome of validacao.documentos) {
+            await salvarBackupDocumento(nome);
+            await db.collection('dashboard_superaco').doc(nome).set(obj.documentos[nome]);
+          }
+        });
         if (validacao.documentos.includes('pesos_unitarios_custom')) {
           // O documento restaurado manda: limpa a cópia local para o merge da
           // recarga não ressuscitar peso mais novo que o do backup.
@@ -2792,7 +2895,11 @@
       return local === 'ACESSORIOS' || local === 'GALPAO';
     }
 
-    async function salvarHistoricoNoFirebase(payload) {
+    function salvarHistoricoNoFirebase(payload) {
+      return enfileirarSalvamentoFirebase(() => salvarHistoricoNoFirebaseInterno(payload));
+    }
+
+    async function salvarHistoricoNoFirebaseInterno(payload) {
       try {
         atualizarStatusFirebase('Salvando histórico na nuvem...', 'amber');
         const cleanPayload = {
@@ -2831,9 +2938,41 @@
 
     let ultimaAssinaturaProdutosSalva = null;
 
-    async function salvarOperacaoAtualNoFirebase() {
+    function salvarOperacaoAtualNoFirebase() {
+      return enfileirarSalvamentoFirebase(() => salvarOperacaoAtualNoFirebaseInterno());
+    }
+
+    async function salvarOperacaoAtualNoFirebaseInterno() {
       if (!allUploadedProducts || allUploadedProducts.length === 0) return false;
       try {
+        // Aba antiga não sobrescreve em silêncio uma importação mais nova
+        // feita em outro computador: confere o carimbo remoto antes de gravar
+        // e deixa o Edu escolher recarregar ou salvar mesmo assim.
+        let updatedAtRemoto = null;
+        try {
+          const docRemoto = await db.collection('dashboard_superaco').doc('operacao_atual').get();
+          updatedAtRemoto = docRemoto.exists ? (docRemoto.data() || {}).updatedAt : null;
+        } catch (e) {
+          // Sem conseguir conferir (offline/regras), segue o salvamento como
+          // antes; a conferência é proteção extra, não pode travar o fluxo.
+          updatedAtRemoto = null;
+        }
+        if (decidirConflitoVersaoOperacao(updatedAtRemoto, operacaoUpdatedAtCarregado)) {
+          const quandoRemoto = new Date(updatedAtRemoto).toLocaleString('pt-BR');
+          const recarregar = await mostrarConfirmacaoSistema(
+            'Existe uma versão mais nova da operação salva na nuvem (' + quandoRemoto + '), ' +
+            'provavelmente importada em outro computador. Esta aba está com dados antigos.\n\n' +
+            'Recarregar os dados da nuvem agora (recomendado) ou salvar mesmo assim, ' +
+            'substituindo a versão mais nova pelos dados desta aba?',
+            'Versão mais nova na nuvem',
+            'Recarregar dados',
+            'Salvar mesmo assim'
+          );
+          if (recarregar) {
+            await carregarDadosDoFirebase();
+            return false;
+          }
+        }
         atualizarStatusFirebase('Salvando estoque na nuvem...', 'amber');
         const payload = {
           updatedAt: new Date().toISOString(),
@@ -2848,6 +2987,7 @@
         }
         registrarTamanhoDocumento('operacao_atual', payload);
         await db.collection('dashboard_superaco').doc('operacao_atual').set(payload);
+        operacaoUpdatedAtCarregado = payload.updatedAt;
         ultimaAssinaturaProdutosSalva = assinaturaAtual;
         atualizarStatusFirebase('Firebase Sincronizado', 'emerald');
         return true;
@@ -2893,6 +3033,7 @@
         const docOp = await db.collection('dashboard_superaco').doc('operacao_atual').get();
         if (docOp.exists) {
           const opData = docOp.data();
+          operacaoUpdatedAtCarregado = opData.updatedAt || null;
           registrarTamanhoDocumento('operacao_atual', opData);
           if (opData.dataInicial) document.getElementById('dataInicialInput').value = opData.dataInicial;
           if (opData.dataFinal) document.getElementById('dataFinalInput').value = opData.dataFinal;
@@ -3715,7 +3856,17 @@
         });
     }
 
-    function renderHistoricoView() {
+    const agendarRenderHistoricoBusca = criarDebounce(
+      () => renderHistoricoView({ somenteTabela: true }), 250
+    );
+
+    function renderHistoricoView(opcoes = {}) {
+      // Busca digitada: só filtra e redesenha a tabela com a lista já
+      // calculada; KPIs, gráficos e lista completa não mudam com o texto.
+      if (opcoes.somenteTabela && ultimaListaPlanejamentoCompleta.length > 0) {
+        renderTabelaPlanejamento(ultimaListaPlanejamentoCompleta);
+        return;
+      }
       const tsEl = document.getElementById('hist-cloud-timestamp');
       if (historicoData.updatedAt) {
         const dt = new Date(historicoData.updatedAt);
@@ -3872,6 +4023,13 @@
       if (cntPpEl) cntPpEl.textContent = prodList.filter(p => p.statusCode === 'PONTO_PEDIDO').length;
       if (cntExcEl) cntExcEl.textContent = prodList.filter(p => p.statusCode === 'EXCESSO').length;
 
+      renderTabelaPlanejamento(prodList);
+    }
+
+    // Só a tabela do Planejamento (filtro de busca/status + linhas). Separado
+    // para a busca redesenhar só a tabela, sem reconstruir a lista nem os
+    // gráficos a cada tecla (lote seguro 2026-12-26, item 1).
+    function renderTabelaPlanejamento(prodList) {
       const buscaTermo = (document.getElementById('histBuscaProduto').value || '').toLowerCase().trim();
       const statusFiltro = document.getElementById('histFiltroStatusCompra').value;
       atualizarEstiloBotoesStatusRapido(statusFiltro);
@@ -4976,10 +5134,36 @@
           };
         });
 
-      localStorage.setItem('sankhya_simulador_ofertas_payload', JSON.stringify({
+      const resultado = gravarPayloadSimulador(localStorage, {
         updatedAt: new Date().toISOString(),
         items: itensComEstoque
-      }));
+      });
+      if (!resultado.ok && !avisoSimuladorExibido) {
+        // Avisa uma vez por sessão, sem bloquear a importação/tela: o painel
+        // segue normal, só a base do Simulador fica desatualizada.
+        avisoSimuladorExibido = true;
+        mostrarAvisoSistema(
+          'Não foi possível atualizar a base do Simulador de Ofertas neste navegador ' +
+          '(armazenamento cheio ou bloqueado). O painel continua funcionando normalmente. ' +
+          'Detalhe: ' + resultado.erro,
+          'Simulador de Ofertas'
+        );
+      }
+      return resultado.ok;
+    }
+
+    let avisoSimuladorExibido = false;
+
+    // Gravação isolada e testável: armazenamento cheio/bloqueado não pode
+    // derrubar a importação que chama salvarBaseParaSimulador antes de
+    // redesenhar a tela (lote seguro 2026-12-26, item 2).
+    function gravarPayloadSimulador(storage, payload) {
+      try {
+        storage.setItem('sankhya_simulador_ofertas_payload', JSON.stringify(payload));
+        return { ok: true, erro: '' };
+      } catch (err) {
+        return { ok: false, erro: (err && err.message) ? err.message : String(err) };
+      }
     }
 
     function isItemExcessoOuSemGiro(item) {
@@ -5006,7 +5190,7 @@
         return;
       }
 
-      salvarBaseParaSimulador(itensExcesso);
+      if (!salvarBaseParaSimulador(itensExcesso)) return;
       window.open(URL_SIMULADOR_OFERTAS, '_blank');
     }
 
@@ -5780,6 +5964,8 @@
       document.getElementById('insight-cauda').innerText =
         `Existem ${deadstockList.length} SKUs sem saída somando ${formatBRL(totalDeadstockVal)} em estoque parado — bloquear novas compras e queimar saldo.`;
     }
+
+    const handleSearchDebounced = criarDebounce((query) => handleSearch(query), 250);
 
     function handleSearch(query) {
       const q = query.toLowerCase().trim();

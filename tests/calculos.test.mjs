@@ -212,6 +212,10 @@ const FUNCOES = [
   'registrarChaveImportacao',
   // Curva ABC por classe aprovada em 2026-12-26
   'calcularCurvaABCClasse',
+  // Lote seguro 2 aprovado em 2026-12-26 (itens 1 a 4)
+  'criarDebounce',
+  'gravarPayloadSimulador',
+  'decidirConflitoVersaoOperacao',
 ];
 
 const codigoExtraido = [
@@ -829,7 +833,7 @@ describe('validarArquivoBackup', () => {
   it('aceita backup válido e lista os documentos presentes', () => {
     const r = api.validarArquivoBackup({
       origem: 'apuracaodeestoque', versaoFormato: 1,
-      documentos: { operacao_atual: { products: [] }, historico_consolidado: { resumo: [] } },
+      documentos: { operacao_atual: { products: [] }, historico_consolidado: { resumo: [], produtosMes: [] } },
     });
     assert.equal(r.ok, true);
     assert.equal(r.documentos.join(','), 'operacao_atual,historico_consolidado');
@@ -1540,5 +1544,126 @@ describe('calcularCurvaABCClasse', () => {
     assert.equal(lista[1].CurvaABCClasse, 'Curva A');
     // Acumulado antes dele já é 90%: fora da faixa B (< 90%).
     assert.equal(lista[0].CurvaABCClasse, 'Curva C');
+  });
+});
+
+// Lote seguro 2 (Edu, 26/12/2026): buscas com debounce, base do Simulador
+// protegida, conflito de versão da operação e backup validado por inteiro.
+describe('criarDebounce', () => {
+  it('só executa a última chamada, depois da espera', () => {
+    const agendados = new Map();
+    let proximoId = 1;
+    const agendar = (fn, ms) => { const id = proximoId++; agendados.set(id, { fn, ms }); return id; };
+    const cancelar = (id) => agendados.delete(id);
+    const chamadas = [];
+    const buscar = api.criarDebounce((q) => chamadas.push(q), 250, agendar, cancelar);
+    buscar('t');
+    buscar('te');
+    buscar('telha');
+    assert.equal(agendados.size, 1);
+    const [{ fn, ms }] = [...agendados.values()];
+    assert.equal(ms, 250);
+    assert.deepEqual(chamadas, []);
+    fn();
+    assert.deepEqual(chamadas, ['telha']);
+  });
+});
+
+describe('gravarPayloadSimulador', () => {
+  it('grava o payload serializado na chave do simulador', () => {
+    const gravado = {};
+    const storage = { setItem: (k, v) => { gravado[k] = v; } };
+    const r = api.gravarPayloadSimulador(storage, { items: [{ codigo: 1 }] });
+    assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(gravado.sankhya_simulador_ofertas_payload), { items: [{ codigo: 1 }] });
+  });
+
+  it('armazenamento cheio não lança erro: devolve ok=false com o detalhe', () => {
+    const storage = { setItem: () => { throw new Error('QuotaExceededError'); } };
+    const r = api.gravarPayloadSimulador(storage, { items: [] });
+    assert.equal(r.ok, false);
+    assert.match(r.erro, /QuotaExceededError/);
+  });
+});
+
+describe('decidirConflitoVersaoOperacao', () => {
+  const carregado = '2026-12-22T14:00:00.000Z';
+  it('remoto mais novo que o carregado nesta aba é conflito', () => {
+    assert.equal(api.decidirConflitoVersaoOperacao('2026-12-26T12:00:00.000Z', carregado), true);
+  });
+  it('mesmo carimbo (salvamento logo após importar/carregar) não é conflito', () => {
+    assert.equal(api.decidirConflitoVersaoOperacao(carregado, carregado), false);
+  });
+  it('remoto mais antigo não é conflito', () => {
+    assert.equal(api.decidirConflitoVersaoOperacao('2026-12-20T12:00:00.000Z', carregado), false);
+  });
+  it('sem carimbo de um dos lados não trava salvamento legítimo', () => {
+    assert.equal(api.decidirConflitoVersaoOperacao(null, carregado), false);
+    assert.equal(api.decidirConflitoVersaoOperacao('2026-12-26T12:00:00.000Z', null), false);
+    assert.equal(api.decidirConflitoVersaoOperacao(undefined, undefined), false);
+    assert.equal(api.decidirConflitoVersaoOperacao('lixo', carregado), false);
+  });
+});
+
+describe('validarArquivoBackup — formato interno e tamanho', () => {
+  const backupValido = () => ({
+    origem: 'apuracaodeestoque', versaoFormato: 1, exportadoEm: '2026-12-26T12:00:00.000Z',
+    documentos: {
+      operacao_atual: { updatedAt: '2026-12-26T12:00:00.000Z', dataInicial: '2026-12-01', dataFinal: '2026-12-21', incluirSucataBobina: true, products: [{ Código: 1617 }] },
+      historico_consolidado: { resumo: [{ mes: '2026-11' }], produtosMes: [{ mes: '2026-11', codigo: 1617 }] },
+      pesos_unitarios_custom: { pesos: { 481: 10.809 }, pesosMeta: { 481: { atualizadoEm: '2026-12-21T12:00:00.000Z' } } },
+    },
+  });
+
+  it('aceita backup completo no formato real da exportação', () => {
+    const r = api.validarArquivoBackup(backupValido());
+    assert.equal(r.ok, true);
+    assert.equal(r.documentos.length, 3);
+  });
+
+  it('recusa products que não é lista (restauraria pela metade)', () => {
+    const b = backupValido();
+    b.documentos.operacao_atual.products = { 1617: {} };
+    const r = api.validarArquivoBackup(b);
+    assert.equal(r.ok, false);
+    assert.match(r.erro, /operacao_atual/);
+  });
+
+  it('recusa histórico sem produtosMes ou com mês fora de AAAA-MM', () => {
+    const b1 = backupValido();
+    delete b1.documentos.historico_consolidado.produtosMes;
+    assert.equal(api.validarArquivoBackup(b1).ok, false);
+    const b2 = backupValido();
+    b2.documentos.historico_consolidado.resumo = [{ mes: 'nov/2026' }];
+    assert.equal(api.validarArquivoBackup(b2).ok, false);
+  });
+
+  it('recusa pesos malformados', () => {
+    const b1 = backupValido();
+    b1.documentos.pesos_unitarios_custom = { pesos: [10.809] };
+    assert.equal(api.validarArquivoBackup(b1).ok, false);
+    const b2 = backupValido();
+    b2.documentos.pesos_unitarios_custom = { pesos: { 481: 'abc' } };
+    assert.equal(api.validarArquivoBackup(b2).ok, false);
+    const b3 = backupValido();
+    b3.documentos.pesos_unitarios_custom = {};
+    assert.equal(api.validarArquivoBackup(b3).ok, false);
+  });
+
+  it('recusa documento maior que o limite do Firestore antes de gravar', () => {
+    const b = backupValido();
+    b.documentos.operacao_atual.products = [{ Produto: 'X'.repeat(1100000) }];
+    const r = api.validarArquivoBackup(b);
+    assert.equal(r.ok, false);
+    assert.match(r.erro, /1 MiB/);
+  });
+
+  it('recusa versão de formato desconhecida e documento que não é objeto', () => {
+    const b1 = backupValido();
+    b1.versaoFormato = 99;
+    assert.equal(api.validarArquivoBackup(b1).ok, false);
+    const b2 = backupValido();
+    b2.documentos.operacao_atual = 'texto';
+    assert.equal(api.validarArquivoBackup(b2).ok, false);
   });
 });
