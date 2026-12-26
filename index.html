@@ -5578,6 +5578,8 @@
       const lista = fonteList
         .filter(p => {
           if ((p.Estoque || 0) <= 0) return false;
+          // Sucata não é item de venda (Edu, 2026-12-26): fora do Estoque Parado.
+          if (normalizeText(p.Grupo || p.grupo || '').includes('SUCATA') || normalizeText(p.Produto || p.produto || '').includes('SUCATA')) return false;
           if (isMateriaPrimaItem(p.Código || p.codigo, p.Produto || p.produto, p.Grupo || p.grupo)) return false;
 
           const codNorm = normalizarCodigoChave(p.Código);
