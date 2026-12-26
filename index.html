@@ -3721,6 +3721,23 @@
       return dividePeloPeso ? saldo / pu : saldo;
     }
 
+    // Custo na unidade da sugestão de compra. Regra de Edu (2026-12-26):
+    // item vendido em UN mas com estoque/custo em KG (ex.: chapa 344,
+    // custo R$ 7,37/kg, peso 38,4 kg/chapa) — o custo unitário da
+    // estimativa é custo/kg × peso da peça, não o preço do kg puro.
+    // Item em kg, sempre-unidade (telha, barra roscada) e peso manual sem
+    // estoque em kg não convertem.
+    function calcularCustoUnitarioPlanejamento(custoBase, unHistorico, puItem, unidadeEstoque, origemPeso) {
+      const custo = Number(custoBase) || 0;
+      const pu = Number(puItem) || 0;
+      if (custo <= 0 || pu <= 0) return custo;
+      if (String(unHistorico || '').trim().toLowerCase() !== 'un') return custo;
+      const estoqueEmKg = normalizeText(unidadeEstoque || '') === 'KG'
+        || origemPeso === 'TABELA_AUDITADA'
+        || origemPeso === 'SANKHYA';
+      return estoqueEmKg ? custo * pu : custo;
+    }
+
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
       const estoqueMap = {};
       (rawProducts || []).forEach(p => {
@@ -3851,7 +3868,14 @@
             : '';
           const devRecenteQtd = prodAtualObj ? (Number(prodAtualObj.QtdDevolucao) || 0) : 0;
           const custoCompraUnit = compraRecenteQtd > 0 ? (compraRecenteVal / compraRecenteQtd) : 0;
-          const custoUnitario = custoPorCodigoMap[p.codigo] || custoCompraUnit || 0;
+          const custoBase = custoPorCodigoMap[p.codigo] || custoCompraUnit || 0;
+          const origemPeso = prodAtualObj
+            ? getPesoUnitarioInfo(prodAtualObj).origem
+            : (PESOS_UNITARIOS_POR_CODIGO[p.codigo] !== undefined ? 'TABELA_AUDITADA' : '');
+          const custoUnitario = calcularCustoUnitarioPlanejamento(
+            custoBase, p.un, puItem,
+            prodAtualObj ? prodAtualObj.UnidadeEstoque : '', origemPeso
+          );
           const valorEstimadoCompra = (sugestaoCompra || 0) * custoUnitario;
 
           return {
@@ -4164,7 +4188,9 @@
 
       const wsCompras = XLSX.utils.json_to_sheet(
         prodList.map((p, i) => {
-          const custoUnit = custoPorCodigoMap[p.codigo] || 0;
+          // Mesmo custo da tela (já convertido de R$/kg para R$/un quando
+          // o item é vendido em unidade, ex.: chapa).
+          const custoUnit = p.custoUnitario || custoPorCodigoMap[p.codigo] || 0;
           const dec = p.un === 'kg' ? 3 : 2;
           return {
             'Posição': i + 1,

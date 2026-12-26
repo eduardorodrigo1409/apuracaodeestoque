@@ -219,6 +219,7 @@ const FUNCOES = [
   'decidirConflitoVersaoOperacao',
   // Classe bobina CA60 fora do Planejamento (Edu, 2026-12-26)
   'isClasseBobinaCA60',
+  'calcularCustoUnitarioPlanejamento',
 ];
 
 const codigoExtraido = [
@@ -1694,5 +1695,37 @@ describe('isClasseBobinaCA60', () => {
     assert.equal(api.isClasseBobinaCA60(1950, 'VERGALHAO CA-60 5.0MM RETO 12M', 'VERGALHAO'), false);
     assert.equal(api.isClasseBobinaCA60(0, 'BOBINA GALVANIZADA 0.43MM', 'BOBINA GALV'), false);
     assert.equal(api.isClasseBobinaCA60(481, 'COLUNA 8.0MM (7X14)', 'COLUNAS'), false);
+  });
+});
+
+// Custo R$/kg x sugestão em UN (Edu, 26/12/2026): chapa 344 custo
+// R$ 7,37/kg, peso 38,4 kg/chapa, sugestão 34 un.
+describe('calcularCustoUnitarioPlanejamento', () => {
+  it('chapa 344: custo unitário é 7,37 x 38,4 = R$ 283,01 por chapa', () => {
+    const custo = api.calcularCustoUnitarioPlanejamento(7.37, 'un', 38.4, 'KG', 'TABELA_AUDITADA');
+    assert.ok(Math.abs(custo - 283.008) < 0.001);
+    assert.ok(Math.abs(34 * custo - 9622.272) < 0.01);
+  });
+
+  it('sem UnidadeEstoque, peso da tabela auditada também converte', () => {
+    assert.equal(api.calcularCustoUnitarioPlanejamento(7.37, 'un', 38.4, '', 'TABELA_AUDITADA'), 7.37 * 38.4);
+  });
+
+  it('item em kg não converte (vergalhão: custo já é por kg)', () => {
+    assert.equal(api.calcularCustoUnitarioPlanejamento(4.55, 'kg', 1, 'KG', 'TABELA_1KG'), 4.55);
+  });
+
+  it('telha em UN com custo por unidade não converte', () => {
+    assert.equal(api.calcularCustoUnitarioPlanejamento(150, 'un', null, 'UN', 'UNIDADE'), 150);
+    assert.equal(api.calcularCustoUnitarioPlanejamento(150, 'un', 24.51, 'UN', 'MANUAL'), 150);
+  });
+
+  it('peso manual com estoque em KG converte', () => {
+    assert.equal(api.calcularCustoUnitarioPlanejamento(10, 'un', 2.5, 'KG', 'MANUAL'), 25);
+  });
+
+  it('custo zero ou peso ausente mantém o custo base', () => {
+    assert.equal(api.calcularCustoUnitarioPlanejamento(0, 'un', 38.4, 'KG', 'TABELA_AUDITADA'), 0);
+    assert.equal(api.calcularCustoUnitarioPlanejamento(7.37, 'un', null, 'KG', ''), 7.37);
   });
 });
