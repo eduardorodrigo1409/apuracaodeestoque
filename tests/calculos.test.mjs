@@ -1777,10 +1777,25 @@ describe('quantidadeSecundariaPlanejamento', () => {
     assert.ok(Math.abs(sec.valor - 1995) < 0.001);
   });
 
-  it('telha, lambri e rolo não ganham secundária', () => {
+  it('sem peso por peça ou rolo/bobina/fio-máquina não ganha secundária', () => {
     assert.equal(api.quantidadeSecundariaPlanejamento(8, 'un', null, '', 'TELHA GALVALUME'), null);
-    assert.equal(api.quantidadeSecundariaPlanejamento(40, 'un', 15.2, '', 'LAMBRI BAGUET GALV'), null);
     assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'VERGALHAO ROLO CA-60'), null);
+    assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'FIO MAQUINA 5,5MM'), null);
+  });
+
+  it('barra chata, cantoneira e perfil em un mostram kg; em kg mostram un', () => {
+    const casos = [
+      [100, 'un', 2.5, 'BARRA CHATA 1X1/8', 250, 'kg'],
+      [100, 'un', 4, 'CANTONEIRA 1X1/8', 400, 'kg'],
+      [100, 'un', 6, 'PERFIL U 75X40', 600, 'kg'],
+      [600, 'kg', 6, 'PERFIL U 75X40', 100, 'un'],
+      [40, 'un', 15.2, 'LAMBRI BAGUET GALV', 608, 'kg'],
+    ];
+    for (const [valor, un, pu, nome, esperado, unEsperada] of casos) {
+      const sec = api.quantidadeSecundariaPlanejamento(valor, un, pu, '', nome);
+      assert.equal(sec.un, unEsperada, nome);
+      assert.ok(Math.abs(sec.valor - esperado) < 0.001, nome);
+    }
   });
 });
 
