@@ -427,8 +427,9 @@ describe('isProdutoFabricacaoPropria', () => {
     ['COLUNA 10MM', '', true],
     ['COLUNA 10,0 MM', '', true],
     ['COLUNAS 8.0MM', '', true],
-    ['COLUNA 12MM', '', false], // só 8 e 10 mm são fabricação própria
-    ['COLUNA PRONTA', '', false], // sem bitola não conta
+    ['COLUNA 12MM', '', true], // regra de Edu 2026-12-26: nenhuma coluna é comprada
+    ['COLUNA 06,00MM (7X14)', '', true], // a do print dele, que aparecia no Planejamento
+    ['COLUNA PRONTA', '', true], // sem bitola também é fabricação própria
     ['VERGALHAO CA-50 10MM', '', false],
     ['MALHA POP', 'TELAS', true], // grupo também conta
     ['SAPATA PRONTA 10.0MM 80X80 MALHA (20X20)', 'SAPATAS', true], // regra de Edu 2026-12-21

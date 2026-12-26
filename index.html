@@ -755,7 +755,7 @@
                 <i class="fa-solid fa-clipboard-list text-emerald-400"></i> Planejamento de Compras — Giro Histórico × Estoque Disponível
               </h3>
               <p class="text-xs text-brand-muted" id="subtituloPlanejamentoCompras">
-                Exibindo itens de giro com cruzamento de estoque disponível (sem colunas 8/10mm e telas de fabricação própria).
+                Exibindo itens de giro com cruzamento de estoque disponível (sem colunas, sapatas e telas de fabricação própria).
               </p>
             </div>
 
@@ -1573,8 +1573,10 @@
     }
 
     function isProdutoFabricacaoPropria(produto, grupo = '', codigo = 0) {
-      // Regra de Edu (2026-12-21): item 1950 e todas as sapatas são produção
-      // própria e não entram na sugestão de compras / comprar urgente.
+      // Regras de Edu: item 1950 e todas as sapatas são produção própria
+      // (2026-12-21); nenhuma coluna, sapata ou tela é comprada, todas são
+      // fabricadas, então nada disso entra na sugestão de compras
+      // (2026-12-26 — antes só coluna 8/10mm saía).
       if (parseInt(codigo) === 1950) return true;
       const pNorm = normalizeText(produto).replace(/[,]/g, '.');
       const gNorm = normalizeText(grupo).replace(/[,]/g, '.');
@@ -1582,7 +1584,7 @@
 
       if (/\bSAPATAS?\b/.test(combinado)) return true;
       if (/\bTELAS?\b/.test(combinado)) return true;
-      if (/\bCOLUNAS?\b/.test(combinado) && /\b(8(\.0+)?|10(\.0+)?)\s*MM\b/.test(combinado)) return true;
+      if (/\bCOLUNAS?\b/.test(combinado)) return true;
       return false;
     }
 
