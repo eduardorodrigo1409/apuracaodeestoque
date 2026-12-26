@@ -3755,7 +3755,7 @@
 
     // Quantidade secundária do Planejamento (Edu, 2026-12-26): vergalhão
     // reto mostra também as barras (kg ÷ peso da barra) logo após o peso;
-    // chapa mostra também o peso (un × peso da chapa) ao lado das unidades.
+    // chapa/metalon/tubo mostra também o peso (un × peso da peça).
     function quantidadeSecundariaPlanejamento(valor, unHistorico, puItem, grupo = '', produto = '') {
       const v = Number(valor);
       const pu = Number(puItem) || 0;
@@ -3765,7 +3765,7 @@
       const ehVergalhaoReto = combinado.includes('VERGALHAO') && combinado.includes('RETO')
         && !combinado.includes('ROLO') && !combinado.includes('BOBINA');
       if (ehVergalhaoReto && un === 'kg') return { valor: v / pu, un: 'un' };
-      if (combinado.includes('CHAPA') && un === 'un') return { valor: v * pu, un: 'kg' };
+      if ((combinado.includes('CHAPA') || combinado.includes('METALON') || combinado.includes('TUBO')) && un === 'un') return { valor: v * pu, un: 'kg' };
       return null;
     }
 

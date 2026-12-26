@@ -1783,3 +1783,11 @@ describe('quantidadeSecundariaPlanejamento', () => {
     assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'VERGALHAO ROLO CA-60'), null);
   });
 });
+
+describe('quantidadeSecundariaPlanejamento — metalon', () => {
+  it('metalon 1145: 648 un com peso 3,41 kg = 2.209,68 kg', () => {
+    const sec = api.quantidadeSecundariaPlanejamento(648, 'un', 3.41, '', 'METALON GALV 15 X 15 X 18 (1.25)');
+    assert.equal(sec.un, 'kg');
+    assert.ok(Math.abs(sec.valor - 2209.68) < 0.01);
+  });
+});
