@@ -222,6 +222,7 @@ const FUNCOES = [
   'calcularCustoUnitarioPlanejamento',
   'calcularCustoBarraVergalhao',
   'quantidadeSecundariaPlanejamento',
+  'rotuloPesoPlanejamento',
 ];
 
 const codigoExtraido = [
@@ -1818,5 +1819,22 @@ describe('quantidadeSecundariaPlanejamento — chapa em bobina (metros)', () => 
 
   it('bobina CA-60 continua sem secundária', () => {
     assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'VERGALHAO BOBINA CA-60 6.0MM'), null);
+  });
+});
+
+// Card amarelo de peso embaixo da descrição (Edu, 26/12/2026).
+describe('rotuloPesoPlanejamento', () => {
+  it('rótulo por tipo de item', () => {
+    assert.equal(api.rotuloPesoPlanejamento(7.5, '', 'VERGALHAO CA-50 10.0MM 3/8 RETO (12M)'), 'Peso: 7,5 kg/barra');
+    assert.equal(api.rotuloPesoPlanejamento(2.8, '', 'CHAPA GALVANIZADA EM BOBINA 0,80M'), 'Peso: 2,8 kg/m');
+    assert.equal(api.rotuloPesoPlanejamento(38.4, '', 'CHAPA GALVANIZADA 14 2,00X1.20'), 'Peso: 38,4 kg/chapa');
+    assert.equal(api.rotuloPesoPlanejamento(7, '', 'CANTONEIRA L A36 1X1/8'), 'Peso: 7 kg/un');
+    assert.equal(api.rotuloPesoPlanejamento(5.7, '', 'BARRA CHATA A36 1 X 3/16'), 'Peso: 5,7 kg/un');
+  });
+
+  it('sem peso, rolo e bobina CA-60 não mostram card', () => {
+    assert.equal(api.rotuloPesoPlanejamento(null, '', 'TELHA GALVALUME'), '');
+    assert.equal(api.rotuloPesoPlanejamento(7.5, '', 'VERGALHAO ROLO CA-60 6.0MM'), '');
+    assert.equal(api.rotuloPesoPlanejamento(7.5, '', 'VERGALHAO BOBINA CA-60'), '');
   });
 });

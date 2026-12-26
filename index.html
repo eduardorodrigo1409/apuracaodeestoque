@@ -3775,6 +3775,21 @@
       return null;
     }
 
+    // Rótulo do card amarelo de peso embaixo da descrição no Planejamento
+    // (Edu, 2026-12-26): peso por barra, por metro ou por unidade.
+    function rotuloPesoPlanejamento(puItem, grupo = '', produto = '') {
+      const pu = Number(puItem) || 0;
+      if (pu <= 0) return '';
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      if (combinado.includes('ROLO') || combinado.includes('FIO MAQUINA')) return '';
+      if (combinado.includes('BOBINA') && !combinado.includes('CHAPA')) return '';
+      const pesoTxt = pu.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+      if (combinado.includes('CHAPA') && combinado.includes('BOBINA')) return `Peso: ${pesoTxt} kg/m`;
+      if (combinado.includes('VERGALHAO') && combinado.includes('RETO')) return `Peso: ${pesoTxt} kg/barra`;
+      if (combinado.includes('CHAPA')) return `Peso: ${pesoTxt} kg/chapa`;
+      return `Peso: ${pesoTxt} kg/un`;
+    }
+
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
       const estoqueMap = {};
       (rawProducts || []).forEach(p => {
@@ -4197,6 +4212,7 @@
                 <div>${escapeHtml(p.produto)}</div>
                 ${(p.compraRecenteQtd > 0) ? `<div class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded">Entrada: ${p.compraPeriodoLabel || obterRotuloPeriodoEntrada(p)} • ${formatNum(p.compraRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')} ${p.un}</div>` : ''}
                 ${p.devRecenteQtd > 0 ? `<div class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded ml-1">Dev: ${formatNum(p.devRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')}</div>` : ''}
+                ${rotuloPesoPlanejamento(p.pesoUnitarioPlanejamento, '', p.produto) ? `<div class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/25 px-1.5 py-0.2 rounded ml-1">${rotuloPesoPlanejamento(p.pesoUnitarioPlanejamento, '', p.produto)}</div>` : ''}
               </td>
               <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${qtdComSecundaria(p.qtdTotal)}</td>
               <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${qtdComSecundaria(p.mediaQtdMes, '/mês')}</td>
