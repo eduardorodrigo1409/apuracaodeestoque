@@ -3775,8 +3775,9 @@
       // então mostra os kg embaixo dos metros.
       const ehChapaBobina = combinado.includes('CHAPA') && combinado.includes('BOBINA');
       if (ehChapaBobina && un === 'un') return { valor: v * pu, un: 'kg' };
-      // Rolo, bobina e fio-máquina não têm peça: sem secundária.
-      if (combinado.includes('ROLO') || combinado.includes('BOBINA') || combinado.includes('FIO MAQUINA')) return null;
+      // Vergalhão rolo, bobina e fio-máquina não têm peça: sem secundária.
+      // "Porta rolo" (perfil) não é rolo — tem peso por unidade.
+      if ((combinado.includes('VERGALHAO') && combinado.includes('ROLO')) || combinado.includes('BOBINA') || combinado.includes('FIO MAQUINA')) return null;
       if (un === 'kg') return { valor: v / pu, un: 'un' };
       if (un === 'un') return { valor: v * pu, un: 'kg' };
       return null;
@@ -3789,7 +3790,7 @@
       if (pu <= 0) return '';
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       if (isEletrodoOuPrego(grupo, produto)) return '';
-      if (combinado.includes('ROLO') || combinado.includes('FIO MAQUINA')) return '';
+      if ((combinado.includes('VERGALHAO') && combinado.includes('ROLO')) || combinado.includes('FIO MAQUINA')) return '';
       if (combinado.includes('BOBINA') && !combinado.includes('CHAPA')) return '';
       const pesoTxt = pu.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
       if (combinado.includes('CHAPA') && combinado.includes('BOBINA')) return `Peso: ${pesoTxt} kg/m`;

@@ -1855,3 +1855,12 @@ describe('isEletrodoOuPrego', () => {
     assert.equal(api.rotuloPesoPlanejamento(1, '', 'PREGO 2X12 (16X21)'), '');
   });
 });
+
+describe('perfil porta rolo não é vergalhão rolo', () => {
+  it('1317 PERFIL U 1 PORTA ROLO GALV: card 4,5 kg/un e secundária em kg', () => {
+    assert.equal(api.rotuloPesoPlanejamento(4.5, '', 'PERFIL U 1 PORTA ROLO GALV'), 'Peso: 4,5 kg/un');
+    const sec = api.quantidadeSecundariaPlanejamento(653, 'un', 4.5, '', 'PERFIL U 1 PORTA ROLO GALV');
+    assert.equal(sec.un, 'kg');
+    assert.ok(Math.abs(sec.valor - 2938.5) < 0.001);
+  });
+});
