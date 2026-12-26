@@ -224,6 +224,8 @@ const FUNCOES = [
   'quantidadeSecundariaPlanejamento',
   'rotuloPesoPlanejamento',
   'isEletrodoOuPrego',
+  'estoqueAusenteEhZero',
+  'aplicarRegrasLocaisEstoque',
 ];
 
 const codigoExtraido = [
@@ -1862,5 +1864,26 @@ describe('perfil porta rolo não é vergalhão rolo', () => {
     const sec = api.quantidadeSecundariaPlanejamento(653, 'un', 4.5, '', 'PERFIL U 1 PORTA ROLO GALV');
     assert.equal(sec.un, 'kg');
     assert.ok(Math.abs(sec.valor - 2938.5) < 0.001);
+  });
+});
+
+// Item zerado com histórico (1757 tubo industrial, Edu 26/12/2026):
+// estoque 0 e urgente, não "sem estoque carregado".
+describe('estoqueAusenteEhZero e aplicarRegrasLocaisEstoque', () => {
+  it('ausente com base carregada é zero; sem base, não', () => {
+    assert.equal(api.estoqueAusenteEhZero(null, true), true);
+    assert.equal(api.estoqueAusenteEhZero(null, false), false);
+    assert.equal(api.estoqueAusenteEhZero(0, true), false);
+    assert.equal(api.estoqueAusenteEhZero(10, true), false);
+  });
+
+  it('importação mantém zerado com histórico e descarta zerado sem histórico', () => {
+    const lista = [
+      { Código: 1757, Produto: 'TUBO INDUSTRIAL 1.1/4 X 18', Estoque: 0, Faturamento: 0, Quantidade: 0, _estoquePorLocal: { GALPAO: { estoque: 0, valor: 0 } } },
+      { Código: 9999, Produto: 'ITEM MORTO', Estoque: 0, Faturamento: 0, Quantidade: 0, _estoquePorLocal: { GALPAO: { estoque: 0, valor: 0 } } },
+    ];
+    const resultado = api.aplicarRegrasLocaisEstoque(lista, new Set([1757]));
+    assert.equal(resultado.length, 1);
+    assert.equal(resultado[0].Código, 1757);
   });
 });

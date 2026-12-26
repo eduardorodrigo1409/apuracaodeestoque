@@ -2866,7 +2866,7 @@
     // 2) Bobina em SEMI ACABADO EM BOBINA + GALPÃO: mantém separado, sem somar
     //    (vendas ficam no item do Galpão; o semi acabado entra só com estoque).
     // 3) Item zerado nos dois locais e sem vendas: desconsidera.
-    function aplicarRegrasLocaisEstoque(lista) {
+    function aplicarRegrasLocaisEstoque(lista, codigosComHistorico = null) {
       const resultado = [];
       (lista || []).forEach(item => {
         const locais = item._estoquePorLocal || {};
@@ -2903,7 +2903,8 @@
         }
 
         const zerado = (atual.Estoque || 0) === 0 && (atual.Faturamento || 0) === 0 && (atual.Quantidade || 0) === 0;
-        if (!zerado) resultado.push(atual);
+        const temHistorico = codigosComHistorico && codigosComHistorico.has(parseInt(atual.Código) || 0);
+        if (!zerado || temHistorico) resultado.push(atual);
       });
       return resultado;
     }
@@ -3799,6 +3800,14 @@
       return `Peso: ${pesoTxt} kg/un`;
     }
 
+    // Item do histórico ausente da base de estoque carregada está zerado
+    // (ex.: 1757 tubo industrial, estoque 0 no Sankhya, descartado na
+    // importação por estar zerado e sem venda no período) — não é
+    // "sem estoque carregado". Sem base carregada, continua sem estoque.
+    function estoqueAusenteEhZero(rawEst, baseEstoqueCarregada) {
+      return (rawEst === null || rawEst === undefined) && !!baseEstoqueCarregada;
+    }
+
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
       const estoqueMap = {};
       (rawProducts || []).forEach(p => {
@@ -3901,6 +3910,9 @@
               rawEst, p.un, puItem,
               prodAtualObj ? prodAtualObj.Grupo : '', p.produto, p.codigo, isKgDireto
             );
+          } else if (estoqueAusenteEhZero(rawEst, (allUploadedProducts || []).length > 0)) {
+            hasEstoqueAtual = true;
+            estoqueAtual = 0;
           }
 
           const coberturaDiasHist = (hasEstoqueAtual && mediaQtdMes > 0)
@@ -5181,7 +5193,8 @@
           }
         }
 
-        const listaFinal = aplicarRegrasLocaisEstoque(Object.values(itemMap));
+        const codigosComHistorico = new Set((historicoData.produtosMes || []).map(p => parseInt(p.codigo) || 0));
+        const listaFinal = aplicarRegrasLocaisEstoque(Object.values(itemMap), codigosComHistorico);
         if (listaFinal.length === 0 || totalLinhasLidas === 0) {
           mostrarAvisoSistema('Nenhuma linha válida foi identificada nas planilhas selecionadas.', 'Sem Dados Válidos');
           return;
