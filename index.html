@@ -3753,6 +3753,22 @@
       return ehVergalhaoReto ? custo * pu : null;
     }
 
+    // Quantidade secundária do Planejamento (Edu, 2026-12-26): vergalhão
+    // reto mostra também as barras (kg ÷ peso da barra) logo após o peso;
+    // chapa mostra também o peso (un × peso da chapa) ao lado das unidades.
+    function quantidadeSecundariaPlanejamento(valor, unHistorico, puItem, grupo = '', produto = '') {
+      const v = Number(valor);
+      const pu = Number(puItem) || 0;
+      if (!Number.isFinite(v) || pu <= 0) return null;
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      const un = String(unHistorico || '').trim().toLowerCase();
+      const ehVergalhaoReto = combinado.includes('VERGALHAO') && combinado.includes('RETO')
+        && !combinado.includes('ROLO') && !combinado.includes('BOBINA');
+      if (ehVergalhaoReto && un === 'kg') return { valor: v / pu, un: 'un' };
+      if (combinado.includes('CHAPA') && un === 'un') return { valor: v * pu, un: 'kg' };
+      return null;
+    }
+
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
       const estoqueMap = {};
       (rawProducts || []).forEach(p => {
@@ -3907,6 +3923,7 @@
             custoUnitario,
             custoKg,
             custoBarra,
+            pesoUnitarioPlanejamento: puItem,
             custoCompraUnit,
             compraRecenteVal,
             compraRecenteQtd,
@@ -4132,9 +4149,19 @@
             ? (p.coberturaDiasHist <= leadTimeDias ? 'text-rose-400' : (p.coberturaDiasHist <= periodoEstoqueDias ? 'text-amber-400' : 'text-emerald-400'))
             : 'text-brand-muted';
 
+          const qtdComSecundaria = (valor, sufixo = '') => {
+            const principal = `${formatNum(valor, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}${sufixo}`;
+            const sec = quantidadeSecundariaPlanejamento(valor, p.un, p.pesoUnitarioPlanejamento, '', p.produto);
+            if (!sec) return principal;
+            const secTxt = sec.un === 'kg'
+              ? `${formatNum(sec.valor, 3, true)} kg${sufixo}`
+              : `${formatNum(sec.valor, 0, false)} un${sufixo}`;
+            return `${principal}<div class="text-[10px] font-normal text-brand-muted">${secTxt}</div>`;
+          };
+
           const sugestaoHtml = p.sugestaoCompra !== null
             ? (p.sugestaoCompra > 0
-              ? `<span class="font-bold text-amber-300">${formatNum(p.sugestaoCompra, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}</span>`
+              ? `<span class="font-bold text-amber-300">${qtdComSecundaria(p.sugestaoCompra)}</span>`
               : `<span class="text-brand-muted">0</span>`)
             : '-';
 
@@ -4164,9 +4191,9 @@
                 ${(p.compraRecenteQtd > 0) ? `<div class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded">Entrada: ${p.compraPeriodoLabel || obterRotuloPeriodoEntrada(p)} • ${formatNum(p.compraRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')} ${p.un}</div>` : ''}
                 ${p.devRecenteQtd > 0 ? `<div class="mt-0.5 inline-flex items-center gap-1 text-[10px] font-mono bg-rose-500/10 text-rose-300 border border-rose-500/25 px-1.5 py-0.2 rounded ml-1">Dev: ${formatNum(p.devRecenteQtd, p.un === 'kg' ? 3 : 2, p.un === 'kg')}</div>` : ''}
               </td>
-              <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${formatNum(p.qtdTotal, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}</td>
-              <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${formatNum(p.mediaQtdMes, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}/mês</td>
-              <td class="py-2.5 px-2.5 text-right font-mono text-white">${p.estoqueAtual !== null ? `${formatNum(p.estoqueAtual, p.un === 'kg' ? 3 : 0, p.un === 'kg')} ${p.un}` : '-'}</td>
+              <td class="py-2.5 px-2.5 text-right font-mono text-indigo-300">${qtdComSecundaria(p.qtdTotal)}</td>
+              <td class="py-2.5 px-2.5 text-right font-mono font-bold text-cyan-300">${qtdComSecundaria(p.mediaQtdMes, '/mês')}</td>
+              <td class="py-2.5 px-2.5 text-right font-mono text-white">${p.estoqueAtual !== null ? qtdComSecundaria(p.estoqueAtual) : '-'}</td>
               <td class="py-2.5 px-2 text-right font-bold ${cobColor}">
                 ${p.coberturaDiasHist !== null ? `${p.coberturaDiasHist} dias` : '-'}
               </td>

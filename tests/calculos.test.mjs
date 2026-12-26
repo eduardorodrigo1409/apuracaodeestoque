@@ -221,6 +221,7 @@ const FUNCOES = [
   'isClasseBobinaCA60',
   'calcularCustoUnitarioPlanejamento',
   'calcularCustoBarraVergalhao',
+  'quantidadeSecundariaPlanejamento',
 ];
 
 const codigoExtraido = [
@@ -1753,5 +1754,32 @@ describe('calcularCustoBarraVergalhao', () => {
   it('sem custo ou sem peso retorna null', () => {
     assert.equal(api.calcularCustoBarraVergalhao(0, 7.5, '', 'VERGALHAO RETO'), null);
     assert.equal(api.calcularCustoBarraVergalhao(4.55, null, '', 'VERGALHAO RETO'), null);
+  });
+});
+
+// Quantidade secundária no Planejamento (Edu, 26/12/2026): vergalhão
+// mostra barras após o peso; chapa mostra peso ao lado das unidades.
+describe('quantidadeSecundariaPlanejamento', () => {
+  it('vergalhão 1924: 30.635 kg = 4.085 un (barra 7,5 kg)', () => {
+    const sec = api.quantidadeSecundariaPlanejamento(30635, 'kg', 7.5, '', 'VERGALHAO CA-50 10,00MM 3/8 RETO');
+    assert.equal(sec.un, 'un');
+    assert.ok(Math.abs(sec.valor - 4084.6667) < 0.001);
+  });
+
+  it('chapa 344: 50 un = 1.920 kg (38,4 kg/chapa)', () => {
+    const sec = api.quantidadeSecundariaPlanejamento(50, 'un', 38.4, '', 'CHAPA GALVANIZADA 14 2,00X1.20');
+    assert.equal(sec.un, 'kg');
+    assert.ok(Math.abs(sec.valor - 1920) < 0.001);
+  });
+
+  it('chapa preta 396: 35 un = 1.995 kg (57 kg/chapa)', () => {
+    const sec = api.quantidadeSecundariaPlanejamento(35, 'un', 57, '', 'CHAPA PRETA 1/8 2,00X1,20');
+    assert.ok(Math.abs(sec.valor - 1995) < 0.001);
+  });
+
+  it('telha, lambri e rolo não ganham secundária', () => {
+    assert.equal(api.quantidadeSecundariaPlanejamento(8, 'un', null, '', 'TELHA GALVALUME'), null);
+    assert.equal(api.quantidadeSecundariaPlanejamento(40, 'un', 15.2, '', 'LAMBRI BAGUET GALV'), null);
+    assert.equal(api.quantidadeSecundariaPlanejamento(1000, 'kg', 7.5, '', 'VERGALHAO ROLO CA-60'), null);
   });
 });
