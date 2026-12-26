@@ -3695,7 +3695,7 @@
         'Cobertura (Dias)': p.coberturaDiasHist !== null ? p.coberturaDiasHist : '',
         'Qtd Sugerida Compra': Number((p.sugestaoCompra || 0).toFixed(p.un === 'kg' ? 3 : 2)),
         'Custo KG (R$)': p.custoKg > 0 ? Number(p.custoKg.toFixed(2)) : '',
-        'Custo Unit. (R$)': p.custoUnitario > 0 ? Number(p.custoUnitario.toFixed(2)) : '',
+        'Custo Unit. (R$)': (p.custoBarra || p.custoUnitario) > 0 ? Number((p.custoBarra || p.custoUnitario).toFixed(2)) : '',
         'Valor Estimado (R$)': Number((p.valorEstimadoCompra || 0).toFixed(2)),
         'Status Compra': statusLabelMap[p.statusCode] || p.statusCode
       }));
@@ -3738,6 +3738,19 @@
         || origemPeso === 'TABELA_AUDITADA'
         || origemPeso === 'SANKHYA';
       return estoqueEmKg ? custo * pu : custo;
+    }
+
+    // Custo por barra do vergalhão reto (Edu, 2026-12-26): custo/kg × peso
+    // da barra, para a coluna Custo Unit. A estimativa continua em kg
+    // (sugestão em kg × custo/kg), sem usar este valor.
+    function calcularCustoBarraVergalhao(custoKg, puItem, grupo = '', produto = '') {
+      const custo = Number(custoKg) || 0;
+      const pu = Number(puItem) || 0;
+      if (custo <= 0 || pu <= 0) return null;
+      const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
+      const ehVergalhaoReto = combinado.includes('VERGALHAO') && combinado.includes('RETO')
+        && !combinado.includes('ROLO') && !combinado.includes('BOBINA');
+      return ehVergalhaoReto ? custo * pu : null;
     }
 
     function buildPlanejamentoLista(mesesAtivosSet, qtdMeses) {
@@ -3883,6 +3896,7 @@
           // do custo por peça/unidade. Só quando o custo base é por kg
           // (item em kg ou convertido); item em UN puro fica sem custo kg.
           const custoKg = (custoBase > 0 && (p.un === 'kg' || custoUnitario !== custoBase)) ? custoBase : null;
+          const custoBarra = calcularCustoBarraVergalhao(custoKg, puItem, prodAtualObj ? prodAtualObj.Grupo : '', p.produto);
 
           return {
             ...p,
@@ -3892,6 +3906,7 @@
             sugestaoCompra,
             custoUnitario,
             custoKg,
+            custoBarra,
             custoCompraUnit,
             compraRecenteVal,
             compraRecenteQtd,
@@ -4127,8 +4142,9 @@
             ? `<span class="text-brand-muted">${formatBRL(p.custoKg)}</span>`
             : `<span class="text-brand-muted/50">-</span>`;
 
-          const custoUnitHtml = p.custoUnitario > 0
-            ? `<span class="text-brand-muted">${formatBRL(p.custoUnitario)}</span>`
+          const custoExibido = p.custoBarra > 0 ? p.custoBarra : p.custoUnitario;
+          const custoUnitHtml = custoExibido > 0
+            ? `<span class="text-brand-muted">${formatBRL(custoExibido)}</span>`
             : `<span class="text-brand-muted/50">-</span>`;
 
           const valorEstHtml = (p.sugestaoCompra || 0) > 0 && p.custoUnitario > 0
@@ -4202,7 +4218,7 @@
         prodList.map((p, i) => {
           // Mesmo custo da tela (já convertido de R$/kg para R$/un quando
           // o item é vendido em unidade, ex.: chapa).
-          const custoUnit = p.custoUnitario || custoPorCodigoMap[p.codigo] || 0;
+          const custoUnit = p.custoBarra || p.custoUnitario || custoPorCodigoMap[p.codigo] || 0;
           const dec = p.un === 'kg' ? 3 : 2;
           return {
             'Posição': i + 1,

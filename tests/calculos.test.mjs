@@ -220,6 +220,7 @@ const FUNCOES = [
   // Classe bobina CA60 fora do Planejamento (Edu, 2026-12-26)
   'isClasseBobinaCA60',
   'calcularCustoUnitarioPlanejamento',
+  'calcularCustoBarraVergalhao',
 ];
 
 const codigoExtraido = [
@@ -1727,5 +1728,30 @@ describe('calcularCustoUnitarioPlanejamento', () => {
   it('custo zero ou peso ausente mantém o custo base', () => {
     assert.equal(api.calcularCustoUnitarioPlanejamento(0, 'un', 38.4, 'KG', 'TABELA_AUDITADA'), 0);
     assert.equal(api.calcularCustoUnitarioPlanejamento(7.37, 'un', null, 'KG', ''), 7.37);
+  });
+});
+
+// Custo por barra do vergalhão reto (Edu, 26/12/2026): 1924 custo
+// R$ 4,55/kg, barra 7,5 kg; 1927 custo R$ 4,61/kg, barra 12 kg.
+describe('calcularCustoBarraVergalhao', () => {
+  it('1924: 4,55 x 7,5 = R$ 34,13 por barra', () => {
+    const custo = api.calcularCustoBarraVergalhao(4.55, 7.5, '', 'VERGALHAO CA-50 10,00MM 3/8 RETO');
+    assert.ok(Math.abs(custo - 34.125) < 0.001);
+  });
+
+  it('1927: 4,61 x 12 = R$ 55,32 por barra', () => {
+    const custo = api.calcularCustoBarraVergalhao(4.61, 12, '', 'VERGALHAO CA-50 12,50MM 1/2 RETO');
+    assert.ok(Math.abs(custo - 55.32) < 0.001);
+  });
+
+  it('rolo, bobina e fio-máquina não têm custo por barra', () => {
+    assert.equal(api.calcularCustoBarraVergalhao(4.55, 7.5, '', 'VERGALHAO ROLO CA-60 6.0MM'), null);
+    assert.equal(api.calcularCustoBarraVergalhao(4.55, 7.5, '', 'FIO MAQUINA 5,5MM'), null);
+    assert.equal(api.calcularCustoBarraVergalhao(7.37, 38.4, '', 'CHAPA GALVANIZADA'), null);
+  });
+
+  it('sem custo ou sem peso retorna null', () => {
+    assert.equal(api.calcularCustoBarraVergalhao(0, 7.5, '', 'VERGALHAO RETO'), null);
+    assert.equal(api.calcularCustoBarraVergalhao(4.55, null, '', 'VERGALHAO RETO'), null);
   });
 });
