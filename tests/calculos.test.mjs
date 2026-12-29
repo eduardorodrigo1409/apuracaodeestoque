@@ -439,6 +439,7 @@ describe('isProdutoFabricacaoPropria', () => {
     ['COLUNA PRONTA', '', true], // sem bitola também é fabricação própria
     ['VERGALHAO CA-50 10MM', '', false],
     ['MALHA POP', 'TELAS', true], // grupo também conta
+    ['CONCERTINA SB SIMPLES GALV 450MM', 'TELAS AGROPECUARIAS', false], // concertina é comprada (Edu, 2026-12-29)
     ['SAPATA PRONTA 10.0MM 80X80 MALHA (20X20)', 'SAPATAS', true], // regra de Edu 2026-12-21
     ['SAPATA PRONTA 8.0MM 50X50 MALHA (10X10)', '', true],
   ];
