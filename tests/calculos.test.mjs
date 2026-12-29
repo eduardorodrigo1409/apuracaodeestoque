@@ -512,13 +512,15 @@ describe('isItemQuilo', () => {
     api.__setPesosUnitariosCustom({ 900012: 2.5 });
     assert.equal(api.isItemQuilo({ Código: 900012, Produto: 'PEÇA ESPECIAL', Grupo: 'GERAL', Unidade: 'UN' }), true);
   });
-  it('tela, coluna e sapata: saldo em kg, vendido em unidade (regra de Edu 2026-12-21)', () => {
+  it('tela, coluna e sapata: saldo em UN direto (regra de Edu 2026-12-29)', () => {
     assert.equal(api.isTelaColunaSapata('COLUNAS', 'COLUNA 8.0MM (7X14)'), true);
     assert.equal(api.isTelaColunaSapata('TELAS', 'TELA CONCRETO 5.0MM - Q196'), true);
     assert.equal(api.isTelaColunaSapata('SAPATAS', 'SAPATA PRONTA 10.0MM 80X80'), true);
     assert.equal(api.isTelaColunaSapata('TUBO INDUSTRIAL', 'TUBO INDUSTRIAL 2 POL'), false);
-    // saldo continua em kg internamente; a exibição puxa a quantidade em un
-    assert.equal(api.isItemQuilo({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Unidade: 'UN' }), true);
+    // saldo vem em UN no relatório de estoque (481: 428 disponível);
+    // não é item em kg e nunca divide pelo peso unitário
+    assert.equal(api.isItemQuilo({ Código: 481, Produto: 'COLUNA 8.0MM (7X14)', Grupo: 'COLUNAS', Unidade: 'UN' }), false);
+    assert.equal(api.isItemQuilo({ Código: 477, Produto: 'COLUNA 10.0MM (7X14)', Grupo: 'COLUNAS', Unidade: 'UN' }), false);
   });
   it('vergalhão reto mostra peças embaixo do peso (regra de Edu 2026-12-21)', () => {
     assert.equal(api.quantidadePecasEstoque({ Código: 1924, Produto: 'VERGALHAO CA-50 10.0MM RETO (12M)', Grupo: 'VERGALHAO CA 50', Estoque: 37250 }), 4967);
@@ -1377,7 +1379,7 @@ describe('calcularValoresLiquidosImportacao (item 2)', () => {
 });
 
 // Item 6: sempre-unidade nunca divide no Planejamento; tela/coluna/sapata
-// continuam dividindo o saldo em peso pelo peso unitário.
+// também não dividem — saldo em UN direto (regra de Edu, 2026-12-29).
 describe('calcularEstoqueAtualPlanejamento (item 6)', () => {
   it('barra roscada 136: 14 un com peso manual continua 14 un', () => {
     api.__setPesosUnitariosCustom({ 136: 2.6 });
@@ -1389,10 +1391,9 @@ describe('calcularEstoqueAtualPlanejamento (item 6)', () => {
     );
   });
 
-  it('coluna 481: 1.638 kg / 10,809 = 152 un (continua dividindo)', () => {
-    const r = api.calcularEstoqueAtualPlanejamento(1638, 'un', 10.809, 'COLUNAS', 'COLUNA 8.0MM (7X14)', 481, false);
-    assert.ok(Math.abs(r - 151.54) < 0.01);
-    assert.equal(Math.round(r), 152);
+  it('coluna 481: 428 un continua 428 un, sem dividir pelo peso', () => {
+    assert.equal(api.calcularEstoqueAtualPlanejamento(428, 'un', 10.809, 'COLUNAS', 'COLUNA 8.0MM (7X14)', 481, false), 428);
+    assert.equal(api.calcularEstoqueAtualPlanejamento(558, 'un', 16.130, 'COLUNAS', 'COLUNA 10.0MM (7X14)', 477, false), 558);
   });
 
   it('tinta, fechadura, disco, telha e treliça com peso manual não dividem', () => {

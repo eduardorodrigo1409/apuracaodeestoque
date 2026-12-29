@@ -1875,9 +1875,9 @@
       return gNorm.includes('TUBO INDUSTRIAL') || pNorm.includes('TUBO INDUSTRIAL');
     }
 
-    // Tela, coluna e sapata: saldo vem em kg, mas são vendidas na unidade.
-    // Regra de Edu (2026-12-21): puxar o saldo em quantidade (un) como
-    // número principal, com o peso embaixo.
+    // Tela, coluna e sapata: saldo vem em UN direto no relatório de
+    // estoque (regra de Edu, 2026-12-29: 481 com 428 disponível em UN).
+    // Mostrar a quantidade em destaque, com o peso calculado embaixo.
     function isTelaColunaSapata(grupo = '', produto = '') {
       const combinado = `${normalizeText(grupo)} ${normalizeText(produto)}`.replace(/[-_]/g, ' ');
       return /\bTELAS?\b/.test(combinado) || /\bCOLUNAS?\b/.test(combinado) || /\bSAPATAS?\b/.test(combinado);
@@ -1915,6 +1915,7 @@
       const grupo = p.Grupo || p.grupo || '';
       const produto = p.Produto || p.produto || '';
       if (isVergalhaoOuFioMaquina(grupo, produto)) return true;
+      if (isTelaColunaSapata(grupo, produto)) return false;
       if (isGrupoSempreUnidade(grupo, produto, cod)) return false;
       if (isGrupoPesoFixo1Kg(grupo, produto, cod)) return true;
       if (getPesoUnitarioCustom(cod) !== null) return true;
@@ -1923,7 +1924,6 @@
       const pNorm = normalizeText(produto).replace(/[-_]/g, ' ');
       const unNorm = normalizeText(p.Unidade || p.un || '');
       if (unNorm === 'KG' || unNorm === 'QUILO' || unNorm === 'ONU') return true;
-      if (isTelaColunaSapata(gNorm, pNorm)) return true;
       if (isTuboIndustrial(gNorm, pNorm)) return true;
       return false;
     }
@@ -2057,6 +2057,7 @@
       const qtd = Number(p.Quantidade) || 0;
       if (qtd === 0) return 0;
       const cod = parseInt(p.Código || p.codigo) || 0;
+      if (isTelaColunaSapata(p.Grupo, p.Produto)) return qtd;
       if (isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isGrupoSempreUnidade(p.Grupo, p.Produto, cod) || isTuboIndustrial(p.Grupo, p.Produto)) {
         return qtd;
       }
@@ -2093,7 +2094,7 @@
 
     function getSaidaReferencia(p) {
       const cod = parseInt(p.Código || p.codigo) || 0;
-      if (isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) {
+      if (isTelaColunaSapata(p.Grupo, p.Produto) || isGrupoSempreUnidade(p.Grupo, p.Produto, cod)) {
         return Number(p.Quantidade) || 0;
       }
       if (isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isTuboIndustrial(p.Grupo, p.Produto)) {
@@ -3345,12 +3346,16 @@
           return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
         }
         const pu = getPesoUnitarioKg(raw);
+        if (isTelaColunaSapata(raw.Grupo, raw.Produto)) {
+          // Saldo em UN direto; peso embaixo = un x peso unitário.
+          if (pu !== null && pu > 0 && est !== 0) {
+            return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(est, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est * pu)}</div></div>`;
+          }
+          return `<span class="font-bold text-white">${formatNum(est, 0)} un</span>`;
+        }
         if (isItemQuilo(raw)) {
           if (pu !== null && pu > 0 && est !== 0) {
             const estUn = Math.round(est / pu);
-            if (isTelaColunaSapata(raw.Grupo, raw.Produto)) {
-              return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(estUn, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est)}</div></div>`;
-            }
             return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
           }
           return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
@@ -3735,8 +3740,8 @@
     }
 
     // Estoque atual do Planejamento na unidade do histórico. Tela/coluna/
-    // sapata: saldo vem em peso, divide pelo peso unitário (coluna 481:
-    // 1.638 kg / 10,809 = 152 un). Item sempre-unidade (barra roscada,
+    // sapata: saldo vem em UN direto, nunca divide (coluna 481: 428 un =
+    // 428 un; regra de Edu em 2026-12-29). Item sempre-unidade (barra roscada,
     // tinta, fechadura, disco, telha, treliça...): saldo já vem em UN e
     // NUNCA divide, mesmo com peso manual — peso é só informação
     // (regra de Edu em 2026-12-22; ex.: barra roscada 136, 14 un = 14 un).
@@ -3746,6 +3751,7 @@
       const dividePeloPeso = !isKgDireto
         && String(unHistorico || '').trim().toLowerCase() === 'un'
         && pu > 0
+        && !isTelaColunaSapata(grupo, produto)
         && !isGrupoSempreUnidade(grupo, produto, codigo);
       return dividePeloPeso ? saldo / pu : saldo;
     }
@@ -4360,13 +4366,17 @@
         }
         return `<span class="font-bold text-cyan-300">${formatKG(est)}</span>`;
       }
+      if (isTelaColunaSapata(p.Grupo, p.Produto)) {
+        const pu = getPesoUnitarioKg(p);
+        if (pu !== null && pu > 0 && est !== 0) {
+          return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(est, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est * pu)}</div></div>`;
+        }
+        return `${formatNum(est, 0)} un`;
+      }
       if (isItemQuilo(p)) {
         const pu = getPesoUnitarioKg(p);
         if (pu !== null && pu > 0) {
           const estUn = est !== 0 ? Math.round(est / pu) : 0;
-          if (isTelaColunaSapata(p.Grupo, p.Produto)) {
-            return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatNum(estUn, 0)} un</div><div class="text-[10px] text-brand-muted font-normal">${formatKG(est)}</div></div>`;
-          }
           return `<div class="leading-tight"><div class="font-bold text-cyan-300">${formatKG(est)}</div><div class="text-[10px] text-brand-muted font-normal">${formatNum(estUn, 0)} un</div></div>`;
         }
       }
@@ -4376,8 +4386,7 @@
     function formatQtdDisponivelExport(p) {
       const est = Number(p.Estoque) || 0;
       if (isTelaColunaSapata(p.Grupo, p.Produto)) {
-        const pu = getPesoUnitarioKg(p);
-        if (pu !== null && pu > 0) return Math.round(est / pu);
+        return Math.round(est);
       }
       if (isVergalhaoOuFioMaquina(p.Grupo, p.Produto) || isTuboIndustrial(p.Grupo, p.Produto) || isItemQuilo(p)) {
         return Number(est.toFixed(3));
