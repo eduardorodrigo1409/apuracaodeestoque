@@ -155,6 +155,7 @@ const DECLARACOES = [
   'CODIGOS_BOBINA_GALV_UN',
   'pesosUnitariosCustom',
   'DOCUMENTOS_BACKUP',
+  'CUSTOS_MANUAIS_POR_CODIGO',
 ];
 
 const FUNCOES = [
@@ -177,6 +178,7 @@ const FUNCOES = [
   'getPesoUnitarioKg',
   'getQtdSaidaEfetivaUn',
   'getPesoSaidaEfetivoKg',
+  'getCustoManual',
   'getEstoqueEfetivoKg',
   'getSaidaReferencia',
   'getEasterDate',
@@ -651,6 +653,11 @@ describe('getPesoSaidaEfetivoKg', () => {
   it('sem peso retorna 0; null retorna 0', () => {
     assert.equal(api.getPesoSaidaEfetivoKg({}), 0);
     assert.equal(api.getPesoSaidaEfetivoKg(null), 0);
+  });
+  it('custos manuais informados por Edu', () => {
+    assert.equal(api.getCustoManual(444), 6.36);
+    assert.equal(api.getCustoManual(137), 9.18);
+    assert.equal(api.getCustoManual(9999), null);
   });
 });
 

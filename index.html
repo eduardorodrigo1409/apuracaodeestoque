@@ -3597,6 +3597,16 @@
       }, 2800);
     }
 
+    // Custos informados por Edu (2026-12-29) que valem acima do custo da
+    // posição importado (itens zerados sem custo cadastrado):
+    // 137 barra roscada R$ 9,18/un; 444 chapa xadrez R$ 6,36/kg;
+    // 2256 porca R$ 0,11/un; 982 parafuso autobrocante R$ 0,10/un.
+    const CUSTOS_MANUAIS_POR_CODIGO = { 137: 9.18, 444: 6.36, 2256: 0.11, 982: 0.10 };
+    function getCustoManual(codigo) {
+      const v = CUSTOS_MANUAIS_POR_CODIGO[parseInt(codigo) || 0];
+      return v > 0 ? v : null;
+    }
+
     function obterMapaCustosUnitarios() {
       const custoPorCodigoMap = {};
       (allUploadedProducts || []).forEach(item => {
@@ -3605,7 +3615,9 @@
           const custoUnit = (item.CustoPosicao && item.CustoPosicao > 0)
             ? item.CustoPosicao
             : ((item.Estoque || 0) > 0 && (item.ValorEstoque || 0) > 0 ? item.ValorEstoque / item.Estoque : (item.CustoVenda || item.CMVUnit || 0));
-          if (custoUnit > 0) custoPorCodigoMap[codItem] = custoUnit;
+          const custoManual = getCustoManual(codItem);
+          if (custoManual) custoPorCodigoMap[codItem] = custoManual;
+          else if (custoUnit > 0) custoPorCodigoMap[codItem] = custoUnit;
         }
       });
       return custoPorCodigoMap;
@@ -6192,7 +6204,7 @@
           : Math.round(getQtdSaidaEfetivaUn(p)),
         'Peso Saída (kg)': Number((getPesoSaidaEfetivoKg(p) || 0).toFixed(3)),
         'Peso Unit. (kg)': getPesoUnitarioKg(p) !== null ? Number(getPesoUnitarioKg(p).toFixed(3)) : '',
-        'Custo Unit. (R$)': Number(((p.CustoPosicao || p.CustoVenda || 0)).toFixed(2)),
+        'Custo Unit. (R$)': Number(((getCustoManual(p.Código) || p.CustoPosicao || p.CustoVenda || 0)).toFixed(2)),
         'Qtd Disponível': formatQtdDisponivelExport(p),
         'Cobertura (Dias)': (p.Estoque || 0) <= 0 ? 0 : p.DiasCobertura,
         'Curva ABC': p.CurvaABC,
