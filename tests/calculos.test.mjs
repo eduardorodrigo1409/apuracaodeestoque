@@ -643,6 +643,9 @@ describe('getPesoSaidaEfetivoKg', () => {
   });
   it('aceita os campos alternativos PesoSaida/pesoSaida', () => {
     assert.equal(api.getPesoSaidaEfetivoKg({ PesoSaida: 33 }), 33);
+    // Metalon pré-pintado: qtd. negociada já é kg; peso líquido vem inflado.
+    assert.equal(api.getPesoSaidaEfetivoKg({ Código: 2327, Quantidade: 883.5, 'Peso (kg)': 8393.25 }), 883.5);
+    assert.equal(api.getPesoSaidaEfetivoKg({ Código: 2326, Quantidade: 364.56, 'Peso (kg)': 2143.61 }), 364.56);
     assert.equal(api.getPesoSaidaEfetivoKg({ pesoSaida: 44 }), 44);
   });
   it('sem peso retorna 0; null retorna 0', () => {

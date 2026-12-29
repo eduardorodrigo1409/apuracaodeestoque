@@ -2083,6 +2083,16 @@
     // Usa estritamente o Peso Líquido (kg) informado na planilha de vendas/saídas.
     function getPesoSaidaEfetivoKg(p) {
       if (!p) return 0;
+      // Metalon pré-pintado (2326, 2327, 2328): no giro do Sankhya a
+      // Qtd. Neg. já vem em kg, mas o Peso Liq. multiplica de novo pelo
+      // peso da peça, inflando o giro (conferido com Edu em 2026-12-29:
+      // 2327 faturou R$ 10.550,70 com qtd. 883,5 = R$ 11,94/kg, igual aos
+      // demais metalons; pelo peso líquido daria R$ 1,26/kg).
+      const cod = parseInt(p.Código || p.codigo) || 0;
+      if ([2326, 2327, 2328].includes(cod)) {
+        const qtd = Number(p.Quantidade ?? p.QtdSaida ?? p.qtdSaida ?? 0) || 0;
+        if (qtd > 0) return qtd;
+      }
       return Number(p['Peso (kg)'] ?? p.PesoSaida ?? p.pesoSaida ?? 0) || 0;
     }
 
