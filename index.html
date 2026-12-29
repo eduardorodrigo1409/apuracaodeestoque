@@ -1554,12 +1554,14 @@
     }
 
     const CODIGOS_USO_CONSUMO_IGNORADOS = new Set([2329, 2330, 2331]);
+    // Item descontinuado (Edu, 2026-12-29): 486 concertina dupla 450mm.
+    const CODIGOS_DESCONTINUADOS = new Set([486]);
 
     function isCodigoIgnoradoCompras(codigo = 0) {
       const rawStr = String(codigo ?? '').trim();
       const digits = rawStr.replace(/\D/g, '');
       const cod = parseInt(digits, 10) || 0;
-      return CODIGOS_USO_CONSUMO_IGNORADOS.has(cod) || CODIGOS_USO_CONSUMO_IGNORADOS.has(Number(rawStr));
+      return CODIGOS_USO_CONSUMO_IGNORADOS.has(cod) || CODIGOS_USO_CONSUMO_IGNORADOS.has(Number(rawStr)) || CODIGOS_DESCONTINUADOS.has(cod);
     }
 
     function isUsoConsumoIgnorado(codigo = 0, produto = '', grupo = '') {
