@@ -3875,12 +3875,6 @@
 
       const custoPorCodigoMap = obterMapaCustosUnitarios();
 
-      const mesesPresentesHistorico = new Set(
-        (historicoData.produtosMes || [])
-          .filter(p => mesesAtivosSet.has(String(p.mes || '').trim()) && !isMateriaPrimaItem(p.codigo, p.produto, '') && !isClasseBobinaCA60(p.codigo, p.produto, ''))
-          .map(p => String(p.mes || '').trim())
-      );
-
       const excessoLimite = Math.max(90, periodoEstoqueDias + 30);
       const prodMap = {};
 
@@ -3913,9 +3907,10 @@
           prodMap[key].mesesComSaida += 1;
         });
 
-      const divisorDinamico = mesesPresentesHistorico.size > 0
-        ? mesesPresentesHistorico.size
-        : qtdMeses;
+      // Média mensal divide pelos meses SELECIONADOS (Edu, 2026-12-30,
+      // item 7): mês selecionado sem dados conta como zero, não some do
+      // divisor (12 meses com um vazio dividia por 11 e inflava ~9%).
+      const divisorDinamico = qtdMeses > 0 ? qtdMeses : mesesAtivosSet.size;
 
       Object.values(allProductsByCode).forEach(itemAtual => {
         const cod = parseInt(itemAtual.Código) || 0;
@@ -4208,18 +4203,26 @@
     // Só a tabela do Planejamento (filtro de busca/status + linhas). Separado
     // para a busca redesenhar só a tabela, sem reconstruir a lista nem os
     // gráficos a cada tecla (lote seguro 2026-12-26, item 1).
+    // Filtro da tela do Planejamento (busca + status), compartilhado entre
+    // a tabela e a exportação (Edu, 2026-12-30, item 8).
+    function filtrarPlanejamentoTela(prodList, buscaTermo, statusFiltro) {
+      const termo = String(buscaTermo || '').toLowerCase().trim();
+      const status = statusFiltro || 'ALL';
+      return (prodList || []).filter(p => {
+        const matchBusca = !termo ||
+          p.produto.toLowerCase().includes(termo) ||
+          String(p.codigo).includes(termo);
+        const matchStatus = status === 'ALL' || p.statusCode === status;
+        return matchBusca && matchStatus;
+      });
+    }
+
     function renderTabelaPlanejamento(prodList) {
       const buscaTermo = (document.getElementById('histBuscaProduto').value || '').toLowerCase().trim();
       const statusFiltro = document.getElementById('histFiltroStatusCompra').value;
       atualizarEstiloBotoesStatusRapido(statusFiltro);
 
-      const prodFiltradosTabela = prodList.filter(p => {
-        const matchBusca = !buscaTermo ||
-          p.produto.toLowerCase().includes(buscaTermo) ||
-          String(p.codigo).includes(buscaTermo);
-        const matchStatus = statusFiltro === 'ALL' || p.statusCode === statusFiltro;
-        return matchBusca && matchStatus;
-      });
+      const prodFiltradosTabela = filtrarPlanejamentoTela(prodList, buscaTermo, statusFiltro);
       ultimaListaPlanejamentoFiltrada = prodFiltradosTabela;
       atualizarResumoVerbaESelecao();
       sincronizarCheckboxCabecalho();
@@ -4327,7 +4330,14 @@
       })));
       XLSX.utils.book_append_sheet(wb, wsResumo, 'Giro_Mensal');
 
-      const prodList = buildPlanejamentoLista(mesesSet, qtdMeses);
+      // Exporta só o que está filtrado na tela (busca + status); sem
+      // filtro, a lista completa (Edu, 2026-12-30, item 8).
+      const buscaTermoExport = (document.getElementById('histBuscaProduto').value || '').toLowerCase().trim();
+      const statusFiltroExport = document.getElementById('histFiltroStatusCompra').value;
+      const temFiltroTela = Boolean(buscaTermoExport) || statusFiltroExport !== 'ALL';
+      const prodList = filtrarPlanejamentoTela(
+        buildPlanejamentoLista(mesesSet, qtdMeses), buscaTermoExport, statusFiltroExport
+      );
       const nomeAba = 'Planejamento_Compras';
       const custoPorCodigoMap = obterMapaCustosUnitarios();
 
@@ -4364,7 +4374,7 @@
       );
       XLSX.utils.book_append_sheet(wb, wsCompras, nomeAba);
 
-      XLSX.writeFile(wb, `Planejamento_${nomeAba}_${qtdMeses}m_LT${leadTimeDias}d_Alvo${periodoEstoqueDias}d.xlsx`);
+      XLSX.writeFile(wb, `Planejamento_${nomeAba}_${qtdMeses}m_LT${leadTimeDias}d_Alvo${periodoEstoqueDias}d${temFiltroTela ? '_filtrado' : ''}.xlsx`);
     }
 
     // =========================================================================
@@ -5594,13 +5604,10 @@
       const dataFimEl = document.getElementById('dataFinalInput');
       const mesPlanilhaRef = ((dataFimEl && dataFimEl.value) || (dataIniEl && dataIniEl.value) || new Date().toISOString().slice(0, 10)).slice(0, 7);
 
-      const mesesJanela = !deadstockModoAtualPlanilha ? getMesesRecentesPorDias(deadstockDiasSemVenda) : null;
-      const mesesSetNov = new Set(['2026-09', '2026-10', '2026-11']);
+      // Janela móvel apenas (Edu, 2026-12-30, item 6): sem meses fixos
+      // set/out/nov/2026, que em 2027 impediriam itens de entrar no parado.
       const mesesVerificacaoGiro = !deadstockModoAtualPlanilha
-        ? new Set([
-            ...(mesesJanela ? Array.from(mesesJanela) : []),
-            ...((parseInt(deadstockDiasSemVenda, 10) || 0) >= 90 ? Array.from(mesesSetNov) : [])
-          ])
+        ? getMesesRecentesPorDias(deadstockDiasSemVenda)
         : null;
 
       const teveGiroNoPeriodo = (kCod, kProd, mesesSet) => {

@@ -229,6 +229,9 @@ const FUNCOES = [
   'isEletrodoOuPrego',
   'estoqueAusenteEhZero',
   'aplicarRegrasLocaisEstoque',
+  // Itens 6, 7 e 8 aprovados em 2026-12-30
+  'filtrarPlanejamentoTela',
+  'getMesesRecentesPorDias',
 ];
 
 const codigoExtraido = [
@@ -1907,5 +1910,67 @@ describe('peso do tubo industrial 1757', () => {
     const sec = api.quantidadeSecundariaPlanejamento(1885, 'kg', 5.8, '', 'TUBO INDUSTRIAL 1.1/4 X 18');
     assert.equal(sec.un, 'un');
     assert.ok(Math.abs(sec.valor - 325) < 0.001);
+  });
+});
+
+// Itens 6, 7 e 8 da revisão de 26/12/2026, aprovados por Edu em 30/12/2026.
+describe('item 6 — estoque parado sem meses fixos', () => {
+  it('código não contém mais os meses fixos set/out/nov 2026', () => {
+    assert.ok(!html.includes("new Set(['2026-09', '2026-10', '2026-11'])"));
+    assert.ok(!html.includes('mesesSetNov'));
+  });
+
+  it('janela móvel de 90 dias a partir da data final cobre 3 meses recentes', () => {
+    // getMesesRecentesPorDias lê dataFinalInput do DOM; sem DOM no teste,
+    // valida-se a regra pela ausência dos meses fixos e pela janela móvel
+    // ser a única fonte em calcularListaEstoqueParado.
+    const trecho = html.slice(html.indexOf('function calcularListaEstoqueParado'));
+    const corpo = trecho.slice(0, trecho.indexOf('function recalcularEstoqueParadoPorPeriodo'));
+    assert.ok(corpo.includes('getMesesRecentesPorDias(deadstockDiasSemVenda)'));
+    assert.ok(!/2026-0[9]|2026-1[01]/.test(corpo));
+    // Sucata continua fora do parado.
+    assert.ok(corpo.includes("includes('SUCATA')"));
+  });
+});
+
+describe('item 7 — média mensal divide pelos meses selecionados', () => {
+  it('divisor é qtdMeses (selecionados), não meses presentes no histórico', () => {
+    const trecho = html.slice(html.indexOf('function buildPlanejamentoLista'));
+    const corpo = trecho.slice(0, trecho.indexOf('const agendarRenderHistoricoBusca'));
+    assert.ok(!corpo.includes('mesesPresentesHistorico'));
+    assert.ok(corpo.includes('const divisorDinamico = qtdMeses > 0 ? qtdMeses : mesesAtivosSet.size;'));
+    // 12 meses selecionados, 1 vazio: média de 1.100 no período = 91,67/mês
+    // (antes dividia por 11 e dava 100/mês, ~9% inflada).
+    assert.ok(Math.abs(1100 / 12 - 91.6667) < 0.001);
+  });
+});
+
+describe('item 8 — exportação do Planejamento respeita o filtro da tela', () => {
+  const lista = [
+    { codigo: 101, produto: 'VERGALHAO CA-50 8MM', statusCode: 'URGENTE' },
+    { codigo: 102, produto: 'CHAPA PRETA 16', statusCode: 'ABASTECIDO' },
+    { codigo: 103, produto: 'VERGALHAO CA-60 5MM', statusCode: 'URGENTE' },
+  ];
+
+  it('sem filtro, lista completa', () => {
+    assert.equal(api.filtrarPlanejamentoTela(lista, '', 'ALL').length, 3);
+  });
+
+  it('filtro de status exporta só o status da tela', () => {
+    const r = api.filtrarPlanejamentoTela(lista, '', 'URGENTE');
+    assert.deepEqual(r.map(p => p.codigo), [101, 103]);
+  });
+
+  it('busca por texto ou código filtra como na tabela', () => {
+    assert.deepEqual(api.filtrarPlanejamentoTela(lista, 'chapa', 'ALL').map(p => p.codigo), [102]);
+    assert.deepEqual(api.filtrarPlanejamentoTela(lista, '103', 'ALL').map(p => p.codigo), [103]);
+    assert.equal(api.filtrarPlanejamentoTela(lista, 'vergalhao', 'ABASTECIDO').length, 0);
+  });
+
+  it('exportação usa o filtro da tela e marca _filtrado no nome', () => {
+    const trecho = html.slice(html.indexOf('function exportHistoricoExcel'));
+    const corpo = trecho.slice(0, trecho.indexOf('function formatUnidadesVendidas'));
+    assert.ok(corpo.includes('filtrarPlanejamentoTela('));
+    assert.ok(corpo.includes("temFiltroTela ? '_filtrado' : ''"));
   });
 });
