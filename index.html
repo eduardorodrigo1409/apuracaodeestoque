@@ -2366,6 +2366,34 @@
       return { valor, skus, percentualBruto };
     }
 
+    // Entradas: materia-prima (insumo de producao) separada da revenda.
+    // Classificacao estreita: fio-maquina, vergalhao rolo/bobina e codigos
+    // de materia-prima; vergalhao RETO e revenda, nao entra aqui.
+    function isMateriaPrimaEntrada(codigo = 0, produto = '', grupo = '') {
+      const cod = parseInt(codigo) || 0;
+      if (CODIGOS_MATERIA_PRIMA.has(cod)) return true;
+      const combinado = `${normalizeText(produto)} ${normalizeText(grupo)}`.replace(/[-_]/g, ' ');
+      if (combinado.includes('MATERIA PRIMA')) return true;
+      if (combinado.includes('FIO MAQUINA')) return true;
+      if (combinado.includes('VERGALHAO') && (combinado.includes('ROLO') || combinado.includes('BOBINA'))) return true;
+      return false;
+    }
+
+    function calcularResumoEntradas(lista) {
+      let total = 0, materiaPrima = 0, revenda = 0, skusMateriaPrima = 0, skusRevenda = 0;
+      (lista || []).forEach(item => {
+        const valor = Number(item.ValorCompra) || 0;
+        if (valor === 0 && (Number(item.QtdCompra) || 0) === 0) return;
+        total += valor;
+        if (isMateriaPrimaEntrada(item.Código || item.codigo, item.Produto || item.produto, item.Grupo || item.grupo)) {
+          materiaPrima += valor; skusMateriaPrima++;
+        } else {
+          revenda += valor; skusRevenda++;
+        }
+      });
+      return { total, materiaPrima, revenda, skusMateriaPrima, skusRevenda };
+    }
+
     async function lerPlanilhaProdutosNovoMes(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2944,7 +2972,7 @@
           if ((semi.Estoque || 0) !== 0) resultado.push(semi);
         }
 
-        const zerado = (atual.Estoque || 0) === 0 && (atual.Faturamento || 0) === 0 && (atual.Quantidade || 0) === 0;
+        const zerado = (atual.Estoque || 0) === 0 && (atual.Faturamento || 0) === 0 && (atual.Quantidade || 0) === 0 && (atual.ValorCompra || 0) === 0 && (atual.QtdCompra || 0) === 0;
         const temHistorico = codigosComHistorico && codigosComHistorico.has(parseInt(atual.Código) || 0);
         if (!zerado || temHistorico) resultado.push(atual);
       });
@@ -3498,7 +3526,8 @@
 
       const periodoTexto = obterRotuloPeriodoEntrada(todasEntradas[0] || null);
       const subEl = document.getElementById('entradasSubtituloPeriodo');
-      if (subEl) subEl.textContent = `Entradas registradas ${periodoTexto} (${todasEntradas.length} SKUs com compra).`;
+      const resumoEntradasAba = calcularResumoEntradas(filtradas);
+      if (subEl) subEl.textContent = `Entradas registradas ${periodoTexto} (${todasEntradas.length} SKUs com compra) • Matéria-prima: ${formatBRL(resumoEntradasAba.materiaPrima)} • Revenda: ${formatBRL(resumoEntradasAba.revenda)}.`;
 
       const kpiValEl = document.getElementById('entradas-kpi-valor');
       const kpiPerEl = document.getElementById('entradas-kpi-periodo-lbl');
@@ -3533,7 +3562,7 @@
             <td class="py-2.5 px-2.5 font-mono text-brand-muted">${item.Código || '-'}</td>
             <td class="py-2.5 px-3 font-semibold text-white">
               <div>${escapeHtml(item.Produto)}</div>
-              <div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada ${item.PeriodoCompra}</div>
+              <div class="mt-0.5 inline-block bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Entrada ${item.PeriodoCompra}</div>${isMateriaPrimaEntrada(item.Código, item.Produto, item.Grupo) ? '<div class="mt-0.5 ml-1 inline-block bg-amber-500/10 text-amber-300 border border-amber-500/25 px-1.5 py-0.2 rounded text-[10px] font-mono">Matéria-prima</div>' : ''}
             </td>
             <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(item.Grupo)}</span></td>
             <td class="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-300">${qtdUnHtml}</td>
@@ -3567,6 +3596,7 @@
           'Código': item.Código || '',
           'Produto': item.Produto,
           'Grupo': item.Grupo,
+          'Tipo': isMateriaPrimaEntrada(item.Código, item.Produto, item.Grupo) ? 'Matéria-prima' : 'Revenda',
           'Período': item.PeriodoCompra,
           'Qtd Comprada': Number((item.QtdCompra || 0).toFixed(isKg ? 3 : 2)),
           'Unidade Compra': isKg ? 'kg' : 'un',
@@ -5490,7 +5520,8 @@
       const kpiSubComprasEl = document.getElementById('kpi-sub-compras');
       if (kpiComprasEl) kpiComprasEl.innerText = formatBRL(totalComprasVal);
       if (kpiComprasQtdEl) kpiComprasQtdEl.innerText = `${itensCompradosCount} SKUs`;
-      if (kpiSubComprasEl) kpiSubComprasEl.innerText = `Qtd (Col. E): ${formatNum(totalComprasQtd, 2)} • Dev: ${formatNum(totalDevQtd, 2)} (${itensDevCount} SKUs)`;
+      const resumoEntradas = calcularResumoEntradas(itensComEntradaValida);
+      if (kpiSubComprasEl) kpiSubComprasEl.innerText = `Matéria-prima: ${formatBRL(resumoEntradas.materiaPrima)} • Revenda: ${formatBRL(resumoEntradas.revenda)}`;
 
       document.getElementById('kpi-faturamento').innerText = formatBRL(totalFat);
       document.getElementById('kpi-sub-faturamento').innerText = incluirSucataBobina

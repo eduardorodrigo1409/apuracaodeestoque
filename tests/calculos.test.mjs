@@ -235,6 +235,8 @@ const FUNCOES = [
   // Card Devolucoes + leitor Mes Fechado (2027-01-02)
   'detectarColunasNovoMes',
   'calcularResumoDevolucoes',
+  'isMateriaPrimaEntrada',
+  'calcularResumoEntradas',
 ];
 
 const codigoExtraido = [
@@ -2007,5 +2009,39 @@ describe('card Devoluções + leitor Mês Fechado (2027-01-02)', () => {
     const r = api.calcularResumoDevolucoes([], 0);
     assert.equal(r.valor, 0);
     assert.equal(r.percentualBruto, 0);
+  });
+});
+
+
+describe('entradas matéria-prima x revenda (2027-01-02)', () => {
+  it('fio-máquina e vergalhão rolo são matéria-prima; vergalhão reto é revenda', () => {
+    assert.equal(api.isMateriaPrimaEntrada(2014, 'FIO MAQUINA 5.5MM', ''), true);
+    assert.equal(api.isMateriaPrimaEntrada(2108, 'VERGALHAO ROLO CA-50 - 10,0mm', ''), true);
+    assert.equal(api.isMateriaPrimaEntrada(1924, 'VERGALHAO CA-50 10.0MM 3/8 RETO (12M)', 'VERGALHAO'), false);
+    assert.equal(api.isMateriaPrimaEntrada(101, 'CHAPA PRETA 16', 'CHAPAS'), false);
+  });
+
+  it('resumo separa matéria-prima e revenda (dezembro/2026)', () => {
+    const lista = [
+      { Código: 2014, Produto: 'FIO MAQUINA 5.5MM', ValorCompra: 156238.76, QtdCompra: 1000 },
+      { Código: 2108, Produto: 'VERGALHAO ROLO CA-50 - 10,0mm', ValorCompra: 563452.43, QtdCompra: 2000 },
+      { Código: 1924, Produto: 'VERGALHAO CA-50 10.0MM RETO (12M)', Grupo: 'VERGALHAO', ValorCompra: 150200.05, QtdCompra: 500 },
+      { Código: 101, Produto: 'CHAPA PRETA 16', ValorCompra: 0, QtdCompra: 0 },
+    ];
+    const r = api.calcularResumoEntradas(lista);
+    assert.ok(Math.abs(r.materiaPrima - 719691.19) < 0.001);
+    assert.ok(Math.abs(r.revenda - 150200.05) < 0.001);
+    assert.ok(Math.abs(r.total - 869891.24) < 0.001);
+    assert.equal(r.skusMateriaPrima, 2);
+    assert.equal(r.skusRevenda, 1);
+  });
+
+  it('item com compra no período não é descartado por estar zerado de estoque/vendas', () => {
+    const r = api.aplicarRegrasLocaisEstoque([
+      { Código: 2014, Produto: 'FIO MAQUINA 5.5MM', Estoque: 0, Faturamento: 0, Quantidade: 0, ValorCompra: 156238.76, QtdCompra: 1000 },
+      { Código: 999, Produto: 'ITEM PARADO', Estoque: 0, Faturamento: 0, Quantidade: 0, ValorCompra: 0, QtdCompra: 0 },
+    ]);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].Código, 2014);
   });
 });
