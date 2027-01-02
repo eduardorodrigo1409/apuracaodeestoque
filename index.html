@@ -4883,10 +4883,29 @@
     // giro + ranking de vendas, ou o mesmo giro duas vezes — soma as vendas
     // em dobro sem avisar; a conferência da importação passa a alertar
     // (Edu, lote seguro 2026-12-22). Estoque + giro normal não alerta.
+    // Estoque da aba: o Disponivel manda quando vem preenchido (saldo livre
+    // de reserva), mas no relatorio de posicao historica do Sankhya ele vem
+    // zerado em todas as linhas e o saldo real esta na coluna Estoque
+    // (fechamento de 31/12/2026). Disponivel todo zerado com Estoque
+    // preenchido: usa o Estoque. Sem coluna Estoque, usa o Disponivel.
+    function escolherColunaEstoque(col, dataRows) {
+      const colEstoque = col ? col.colEstoque : -1;
+      const colDisponivel = col ? col.colDisponivel : -1;
+      if (colDisponivel === -1) return colEstoque;
+      if (colEstoque === -1) return colDisponivel;
+      let somaEstoque = 0, somaDisponivel = 0;
+      (dataRows || []).forEach(row => {
+        if (!row) return;
+        somaEstoque += Math.abs(parseNumericValue(row[colEstoque]));
+        somaDisponivel += Math.abs(parseNumericValue(row[colDisponivel]));
+      });
+      return (somaDisponivel === 0 && somaEstoque > 0) ? colEstoque : colDisponivel;
+    }
+
     function classificarAbaImportacao(col) {
       if (!col) return 'outra';
       const temMovimento = col.colFat !== -1 || col.colCompraVal !== -1 || col.colCompraQtd !== -1;
-      const temEstoque = col.colEstoque !== -1;
+      const temEstoque = (col.colEstoque ?? -1) !== -1 || (col.colDisponivel ?? -1) !== -1;
       if (temMovimento && temEstoque) return 'mista';
       if (temMovimento) return 'giro';
       if (temEstoque) return 'estoque';
@@ -4944,6 +4963,16 @@
       if (stats.abasIgnoradas.length > 0) {
         alertas.push(`Abas ignoradas (sem cabeçalho reconhecido): ${stats.abasIgnoradas.join(', ')}`);
       }
+      const estoqueTodoZerado = lista.length > 0 &&
+        lista.every(p => (Number(p.Estoque) || 0) === 0) &&
+        lista.some(p => (Number(p.Faturamento) || 0) > 0 || (Number(p.ValorEstoque) || 0) > 0);
+      if (estoqueTodoZerado) {
+        alertas.push(
+          'Estoque zerado em TODOS os produtos, mesmo com vendas/valor de estoque na planilha. ' +
+          'Confira se a planilha de estoque é a certa (no relatório de posição histórica, o saldo fica na coluna Estoque e o Disponível vem zerado). ' +
+          'Importar assim zera cobertura, estoque parado e planejamento.'
+        );
+      }
       if (stats.colunasFaltando.length > 0) {
         alertas.push(`Colunas não encontradas em nenhuma aba: ${stats.colunasFaltando.join(', ')}`);
       }
@@ -4987,7 +5016,7 @@
     function detectarColunasPlanilha(row) {
       const col = {
         colCod: -1, colProd: -1, colGrupo: -1, colFat: -1, colQtd: -1, colCompraVal: -1,
-        colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colCusto: -1,
+        colPeso: -1, colPesoCompra: -1, colPesoUnit: -1, colEstoque: -1, colDisponivel: -1, colCusto: -1,
         colCustoVenda: -1, colCMV: -1, colValorEstoque: -1, colLocal: -1, colCompraQtd: -1, colDevQtd: -1, colDevVal: -1, colDevPeso: -1, colDevCompraVal: -1, colDevCompraQtd: -1, colDevCompraPeso: -1, colUnidade: -1
       };
       (row || []).forEach((cell, c) => {
@@ -5035,7 +5064,7 @@
 
         if ((val === 'unidade' || val === 'unid' || val === 'un.') && col.colUnidade === -1) col.colUnidade = c;
 
-        if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) col.colEstoque = c;
+        if (val === 'disponivel' || val.includes('qtd disponivel') || val.includes('saldo disponivel')) { if (col.colDisponivel === -1) col.colDisponivel = c; }
         else if ((val === 'estoque' || val === 'saldo' || val === 'estoque atual') && col.colEstoque === -1) col.colEstoque = c;
 
         if ((val === 'cmv' || val.includes('custo mercadoria')) && col.colCMV === -1) col.colCMV = c;
@@ -5114,7 +5143,7 @@
             }
 
             let colCod = -1, colProd = -1, colGrupo = -1, colFat = -1, colQtd = -1, colCompraVal = -1;
-            let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colCusto = -1, colCustoVenda = -1;
+            let colPeso = -1, colPesoCompra = -1, colPesoUnit = -1, colEstoque = -1, colDisponivel = -1, colCusto = -1, colCustoVenda = -1;
             let colCMV = -1, colValorEstoque = -1, colLocal = -1, colCompraQtd = -1, colDevQtd = -1, colDevVal = -1, colDevPeso = -1, colDevCompraVal = -1, colDevCompraQtd = -1, colDevCompraPeso = -1, colUnidade = -1;
             let headerRowIdx = -1;
 
@@ -5123,9 +5152,9 @@
               if (!row) continue;
               const col = detectarColunasPlanilha(row);
               ({ colCod, colProd, colGrupo, colFat, colQtd, colCompraVal, colPeso, colPesoCompra,
-                 colPesoUnit, colEstoque, colCusto, colCustoVenda, colCMV, colValorEstoque,
+                 colPesoUnit, colEstoque, colDisponivel, colCusto, colCustoVenda, colCMV, colValorEstoque,
                  colLocal, colCompraQtd, colDevQtd, colDevVal, colDevPeso, colDevCompraVal, colDevCompraQtd, colDevCompraPeso, colUnidade } = col);
-              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
+              if (colProd !== -1 && (colFat !== -1 || colEstoque !== -1 || col.colDisponivel !== -1 || colQtd !== -1 || colCompraQtd !== -1 || colCompraVal !== -1)) {
                 headerRowIdx = r;
                 break;
               }
@@ -5137,7 +5166,7 @@
             }
             statsImportacao.abasLidas.push(`${file.name} / ${sheetName}`);
             const tipoAba = classificarAbaImportacao({
-              colFat, colCompraVal, colCompraQtd, colEstoque
+              colFat, colCompraVal, colCompraQtd, colEstoque, colDisponivel
             });
             if (tipoAba === 'giro' || tipoAba === 'mista') {
               statsImportacao.abasGiro.push(`${file.name} / ${sheetName}`);
@@ -5145,7 +5174,7 @@
             if (tipoAba === 'estoque' || tipoAba === 'mista') {
               statsImportacao.abasEstoque.push(`${file.name} / ${sheetName}`);
             }
-            if (colEstoque !== -1) statsImportacao.colunasEncontradas.add('estoque');
+            if (colEstoque !== -1 || colDisponivel !== -1) statsImportacao.colunasEncontradas.add('estoque');
             if (colFat !== -1) statsImportacao.colunasEncontradas.add('faturamento');
             if (colQtd !== -1) statsImportacao.colunasEncontradas.add('quantidade');
             const chavesNestaAba = new Map();
@@ -5155,6 +5184,7 @@
             }
 
             const dataRows = rawRows.slice(headerRowIdx + 1);
+            colEstoque = escolherColunaEstoque({ colEstoque, colDisponivel }, dataRows);
 
             dataRows.forEach(row => {
               if (!row || row.length < 2) return;

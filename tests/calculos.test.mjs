@@ -237,6 +237,8 @@ const FUNCOES = [
   'calcularResumoDevolucoes',
   'isMateriaPrimaEntrada',
   'calcularResumoEntradas',
+  'escolherColunaEstoque',
+  'avaliarImportacaoPlanilhas',
 ];
 
 const codigoExtraido = [
@@ -1023,14 +1025,15 @@ describe('detectarColunasPlanilha', () => {
     assert.equal(header[col.colDevCompraPeso], 'Peso Liq. Dev. Compras');
   });
 
-  it('estoque: disponível vence estoque e custo da posição é detectado', () => {
+  it('estoque: Estoque e Disponível em colunas próprias e custo da posição é detectado', () => {
     const header = ['Empresa cód.','Empresa','Local cód.','Local','Produto cód.','Descrição','Grupo cód.','Grupo','Unidade','Estoque','Reservado','Disponível','Custo da posição','Data custo','Valor estoque'];
     const col = api.detectarColunasPlanilha(header);
     assert.equal(header[col.colCod], 'Produto cód.');
     assert.equal(header[col.colProd], 'Descrição');
     assert.equal(header[col.colGrupo], 'Grupo');
     assert.equal(header[col.colLocal], 'Local');
-    assert.equal(header[col.colEstoque], 'Disponível');
+    assert.equal(header[col.colEstoque], 'Estoque');
+    assert.equal(header[col.colDisponivel], 'Disponível');
     assert.equal(header[col.colCusto], 'Custo da posição');
     assert.equal(header[col.colValorEstoque], 'Valor estoque');
     assert.equal(header[col.colUnidade], 'Unidade');
@@ -2043,5 +2046,33 @@ describe('entradas matéria-prima x revenda (2027-01-02)', () => {
     ]);
     assert.equal(r.length, 1);
     assert.equal(r[0].Código, 2014);
+  });
+});
+
+
+describe('coluna de estoque: posição histórica x atual (2027-01-02)', () => {
+  const header = ['Empresa cód.','Empresa','Local cód.','Local','Produto cód.','Descrição','Grupo cód.','Grupo','Unidade','Estoque','Reservado','Disponível','Custo da posição','Data custo','Valor estoque'];
+  const col = api.detectarColunasPlanilha(header);
+
+  it('Disponível todo zerado (posição histórica 31/12): usa a coluna Estoque', () => {
+    const rows = [
+      [2,'SUPER AÇO',1010000,'MATÉRIA-PRIMA',2014,'FIO MAQUINA 5.5MM',20101,'FIO MAQUINA','KG',47308,0,0,5.05,'15/12/2026',238905.4],
+      [2,'SUPER AÇO',1010000,'GALPÃO',481,'COLUNA 8.0MM',1,'COLUNA','UN',762,0,0,100,'31/12/2026',76200],
+    ];
+    assert.equal(header[api.escolherColunaEstoque(col, rows)], 'Estoque');
+  });
+
+  it('Disponível preenchido (estoque atual): continua usando o Disponível', () => {
+    const rows = [
+      [2,'SUPER AÇO',1010000,'GALPÃO',481,'COLUNA 8.0MM',1,'COLUNA','UN',754,10,744,100,'02/01/2027',75400],
+    ];
+    assert.equal(header[api.escolherColunaEstoque(col, rows)], 'Disponível');
+  });
+
+  it('importação com estoque todo zerado gera aviso', () => {
+    const stats = { arquivos: ['giro.xls','estoque.xlsx'], abasLidas: [], abasIgnoradas: [], abasGiro: [], abasEstoque: [], arquivosRepetidos: [], totalLinhasLidas: 10, duplicadosMesclados: 0, colunasFaltando: [] };
+    const produtos = [{ Código: 481, Produto: 'COLUNA 8.0MM', Estoque: 0, Faturamento: 285052.24, ValorEstoque: 76200 }];
+    const r = api.avaliarImportacaoPlanilhas(stats, produtos);
+    assert.ok(r.alertas.some(a => a.includes('Estoque zerado em TODOS')));
   });
 });
