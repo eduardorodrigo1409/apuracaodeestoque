@@ -239,6 +239,7 @@ const FUNCOES = [
   'calcularResumoEntradas',
   'escolherColunaEstoque',
   'avaliarImportacaoPlanilhas',
+  'obterListaDevolucoes',
 ];
 
 const codigoExtraido = [
@@ -2074,5 +2075,21 @@ describe('coluna de estoque: posição histórica x atual (2027-01-02)', () => {
     const produtos = [{ Código: 481, Produto: 'COLUNA 8.0MM', Estoque: 0, Faturamento: 285052.24, ValorEstoque: 76200 }];
     const r = api.avaliarImportacaoPlanilhas(stats, produtos);
     assert.ok(r.alertas.some(a => a.includes('Estoque zerado em TODOS')));
+  });
+});
+
+
+describe('aba Devoluções (2027-01-02)', () => {
+  it('lista só itens com devolução, maior valor primeiro', () => {
+    const lista = [
+      { Código: 1, Produto: 'A', ValorDevolucao: 100, QtdDevolucao: 2 },
+      { Código: 2, Produto: 'B', ValorDevolucao: 0, QtdDevolucao: 0 },
+      { Código: 3, Produto: 'C', ValorDevolucao: 500, QtdDevolucao: 5 },
+      { Código: 4, Produto: 'D', ValorDevolucao: 0, QtdDevolucao: 1 },
+    ];
+    const r = api.obterListaDevolucoes(lista);
+    assert.equal(r.length, 3);
+    assert.equal(r[0].Código, 3);
+    assert.equal(r[1].Código, 1);
   });
 });

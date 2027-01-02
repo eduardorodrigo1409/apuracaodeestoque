@@ -402,6 +402,9 @@
             <i class="fa-solid fa-chevron-down text-[10px] text-brand-muted"></i>
           </button>
           <div id="moreAnalysesDropdown" class="hidden absolute right-0 mt-1.5 w-52 rounded-xl bg-brand-card border border-brand-border shadow-2xl py-1.5 z-40 text-xs">
+            <button type="button" onclick="selecionarAbaSecundaria('devolucoes', 'Devoluções')" id="tab-devolucoes" class="nav-tab w-full text-left px-3.5 py-2 text-rose-400 hover:bg-brand-cardHover transition flex items-center gap-2">
+              <i class="fa-solid fa-rotate-left w-4"></i> Devoluções (<span id="tab-count-devolucoes">0</span>)
+            </button>
             <button type="button" onclick="selecionarAbaSecundaria('curva-lucratividade', 'Curva ABC Margem')" id="tab-curva-lucratividade" class="nav-tab w-full text-left px-3.5 py-2 text-emerald-400 hover:bg-brand-cardHover transition flex items-center gap-2">
               <i class="fa-solid fa-arrow-trend-up w-4"></i> Curva ABC Margem
             </button>
@@ -903,6 +906,76 @@
       </div>
 
       <!-- ===================================================================== -->
+      <!-- TAB: DEVOLUÇÕES DE VENDAS NO PERÍODO                                  -->
+      <!-- ===================================================================== -->
+      <div id="content-devolucoes" class="hidden space-y-6">
+        <div class="glass-panel rounded-2xl p-5 border-l-4 border-rose-500 space-y-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-white text-base flex items-center gap-2">
+                <i class="fa-solid fa-rotate-left text-rose-400"></i> Devoluções de Vendas no Período
+              </h3>
+              <p class="text-xs text-brand-muted" id="devolucoesSubtituloPeriodo">
+                Itens com devolução de vendas registrada no período (já descontada das saídas).
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="relative w-full sm:w-56">
+                <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-brand-muted text-xs"></i>
+                <input type="text" id="devolucoesSearchInput" placeholder="Buscar código ou produto..." oninput="renderDevolucoesView()" class="w-full pl-8 pr-3 py-1.5 text-xs bg-brand-bg border border-brand-border rounded-lg text-white placeholder-brand-muted focus:outline-none focus:border-rose-400">
+              </div>
+              <button type="button" onclick="exportDevolucoesExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 shadow">
+                <i class="fa-solid fa-file-excel"></i> Exportar (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass-card rounded-xl p-4 border border-rose-500/25">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">Valor Devolvido no Período</div>
+              <div class="text-xl font-extrabold text-white mt-1" id="devolucoes-kpi-valor">R$ 0,00</div>
+              <div class="text-[11px] text-brand-muted mt-1" id="devolucoes-kpi-pct">0% das saídas brutas</div>
+            </div>
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">SKUs com Devolução</div>
+              <div class="text-xl font-extrabold text-rose-300 mt-1" id="devolucoes-kpi-skus">0 itens</div>
+              <div class="text-[11px] text-brand-muted mt-1">Itens devolvidos no período</div>
+            </div>
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">Saídas Líquidas</div>
+              <div class="text-xl font-extrabold text-emerald-300 mt-1" id="devolucoes-kpi-liquido">R$ 0,00</div>
+              <div class="text-[11px] text-brand-muted mt-1">Faturamento já sem as devoluções</div>
+            </div>
+            <div class="glass-card rounded-xl p-4">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">Maior Devolução</div>
+              <div class="text-xl font-extrabold text-amber-300 mt-1" id="devolucoes-kpi-maior">R$ 0,00</div>
+              <div class="text-[11px] text-brand-muted mt-1" id="devolucoes-kpi-maior-produto">-</div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-[540px]">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="sticky top-0 bg-[#0B0F17] z-10">
+                <tr class="border-b border-brand-border text-brand-muted uppercase font-semibold">
+                  <th class="py-3 px-2.5">#</th>
+                  <th class="py-3 px-2.5">Cód.</th>
+                  <th class="py-3 px-3">Produto</th>
+                  <th class="py-3 px-2.5">Grupo</th>
+                  <th class="py-3 px-2.5 text-right text-rose-300">Qtd Devolvida</th>
+                  <th class="py-3 px-2.5 text-right text-rose-300">Valor Devolvido</th>
+                  <th class="py-3 px-2.5 text-right">% das Devoluções</th>
+                  <th class="py-3 px-2.5 text-right text-emerald-300">Saída Líquida</th>
+                </tr>
+              </thead>
+              <tbody id="devolucoesBody" class="divide-y divide-brand-border/40">
+                <tr><td colspan="8" class="text-center py-8 text-brand-muted">Nenhuma devolução carregada no período.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===================================================================== -->
       <!-- TAB 1: VISÃO GERAL (ESTOQUE & GIRO ATUAL SANKHYA)                     -->
       <!-- ===================================================================== -->
       <div id="content-visao-geral" class="hidden space-y-6">
@@ -936,7 +1009,7 @@
             <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-faturamento">saídas confirmadas no período</p>
           </div>
 
-          <div class="glass-card rounded-2xl p-5 transition-all border border-rose-500/30">
+          <div onclick="switchTab('devolucoes')" class="glass-card rounded-2xl p-5 transition-all border border-rose-500/30 cursor-pointer hover:border-rose-400" title="Clique para abrir a aba Devoluções">
             <div class="flex items-center justify-between text-brand-muted mb-3">
               <span class="text-xs font-semibold uppercase tracking-wider text-rose-400">DEVOLUÇÕES NO PERÍODO</span>
               <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
@@ -966,7 +1039,7 @@
             <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-peso">volume expedido no período</p>
           </div>
 
-          <div class="glass-card rounded-2xl p-5 transition-all border border-rose-500/30">
+          <div onclick="switchTab('estoque-parado')" class="glass-card rounded-2xl p-5 transition-all border border-rose-500/30 cursor-pointer hover:border-rose-400" title="Clique para abrir a aba Estoque Parado">
             <div class="flex items-center justify-between text-brand-muted mb-3">
               <span class="text-xs font-semibold uppercase tracking-wider text-rose-400">Estoque Parado (Sem Giro)</span>
               <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
@@ -3575,6 +3648,91 @@
       }).join('');
     }
 
+    // Aba Devolucoes: itens com devolucao de vendas no periodo, maior primeiro.
+    function obterListaDevolucoes(lista) {
+      return (lista || [])
+        .filter(p => (Number(p.ValorDevolucao) || 0) > 0 || (Number(p.QtdDevolucao) || 0) > 0)
+        .slice()
+        .sort((a, b) => (Number(b.ValorDevolucao) || 0) - (Number(a.ValorDevolucao) || 0));
+    }
+
+    let currentDevolucoesList = [];
+
+    function renderDevolucoesView() {
+      const todas = obterListaDevolucoes(rawProducts);
+      const tabCntEl = document.getElementById('tab-count-devolucoes');
+      if (tabCntEl) tabCntEl.textContent = todas.length;
+
+      const termo = ((document.getElementById('devolucoesSearchInput') || {}).value || '').toLowerCase().trim();
+      const filtradas = todas.filter(item => !termo ||
+        String(item.Produto || '').toLowerCase().includes(termo) ||
+        String(item.Código || '').toLowerCase().includes(termo) ||
+        String(item.Grupo || '').toLowerCase().includes(termo));
+      currentDevolucoesList = filtradas;
+
+      const totalFat = (rawProducts || []).reduce((acc, p) => acc + (Number(p.Faturamento) || 0), 0);
+      const resumo = calcularResumoDevolucoes(rawProducts, totalFat);
+      const totalFiltrado = filtradas.reduce((acc, i) => acc + (Number(i.ValorDevolucao) || 0), 0);
+
+      const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setTxt('devolucoesSubtituloPeriodo', `Itens com devolução de vendas no período (${todas.length} SKUs) • já descontada das saídas.`);
+      setTxt('devolucoes-kpi-valor', formatBRL(totalFiltrado));
+      setTxt('devolucoes-kpi-pct', `${resumo.percentualBruto.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% das saídas brutas`);
+      setTxt('devolucoes-kpi-skus', `${filtradas.length} ${filtradas.length === 1 ? 'item' : 'itens'}`);
+      setTxt('devolucoes-kpi-liquido', formatBRL(totalFat));
+      const maior = todas[0] || null;
+      setTxt('devolucoes-kpi-maior', maior ? formatBRL(Number(maior.ValorDevolucao) || 0) : 'R$ 0,00');
+      setTxt('devolucoes-kpi-maior-produto', maior ? `${maior.Código || '-'} - ${maior.Produto || ''}` : '-');
+
+      const tbody = document.getElementById('devolucoesBody');
+      if (!tbody) return;
+      if (filtradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-brand-muted">Nenhuma devolução encontrada para o período ou busca.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtradas.map((item, idx) => {
+        const valor = Number(item.ValorDevolucao) || 0;
+        const pct = resumo.valor > 0 ? (valor / resumo.valor) * 100 : 0;
+        return `
+          <tr class="hover:bg-brand-cardHover/60 transition">
+            <td class="py-2.5 px-2.5 font-mono text-brand-muted">${idx + 1}º</td>
+            <td class="py-2.5 px-2.5 font-mono text-brand-muted">${item.Código || '-'}</td>
+            <td class="py-2.5 px-3 font-semibold text-white">${escapeHtml(item.Produto || '')}</td>
+            <td class="py-2.5 px-2.5"><span class="bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded text-[10px]">${escapeHtml(item.Grupo || 'GERAL')}</span></td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-rose-300">${formatNum(Number(item.QtdDevolucao) || 0, 2)}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-rose-300">${formatBRL(valor)}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono text-brand-muted">${pct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
+            <td class="py-2.5 px-2.5 text-right font-mono text-emerald-300">${formatBRL(Number(item.Faturamento) || 0)}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function exportDevolucoesExcel() {
+      const lista = (currentDevolucoesList && currentDevolucoesList.length > 0)
+        ? currentDevolucoesList
+        : obterListaDevolucoes(rawProducts);
+      if (!lista || lista.length === 0) {
+        mostrarAvisoSistema('Nenhuma devolução disponível para exportar.', 'Sem Devoluções');
+        return;
+      }
+      const total = lista.reduce((acc, i) => acc + (Number(i.ValorDevolucao) || 0), 0);
+      const rows = lista.map((item, idx) => ({
+        'Item': idx + 1,
+        'Código': item.Código || '',
+        'Produto': item.Produto,
+        'Grupo': item.Grupo || 'GERAL',
+        'Qtd Devolvida': Number((Number(item.QtdDevolucao) || 0).toFixed(3)),
+        'Valor Devolvido (R$)': Number((Number(item.ValorDevolucao) || 0).toFixed(2)),
+        '% das Devoluções': total > 0 ? Number(((Number(item.ValorDevolucao) || 0) / total * 100).toFixed(2)) : 0,
+        'Saída Líquida (R$)': Number((Number(item.Faturamento) || 0).toFixed(2))
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Devolucoes_Periodo');
+      XLSX.writeFile(wb, `Devolucoes_${lista.length}_itens.xlsx`);
+      mostrarToastCompra(`Relatório de devoluções exportado (${lista.length} itens).`);
+    }
+
     function exportEntradasComprasExcel() {
       const lista = (currentEntradasList && currentEntradasList.length > 0)
         ? currentEntradasList
@@ -4608,6 +4766,7 @@
     }
 
     const ABAS_SECUNDARIAS_ROTULOS = {
+      'devolucoes': 'Devoluções',
       'curva-lucratividade': 'Curva ABC Margem',
       'menos-vendidos': 'Baixo Giro',
       'insights': 'Diagnóstico Compras'
@@ -4659,7 +4818,7 @@
 
       const sections = [
         'historico-consolidado', 'planejamento-compras', 'entradas-compras', 'visao-geral', 'estoque-parado',
-        'curva-lucratividade', 'menos-vendidos', 'tabela-produtos', 'insights'
+        'devolucoes', 'curva-lucratividade', 'menos-vendidos', 'tabela-produtos', 'insights'
       ];
       sections.forEach(s => {
         const el = document.getElementById(`content-${s}`);
@@ -5580,6 +5739,7 @@
       renderMenoresTabelas();
       renderProductsTable(activeFilteredProducts);
       renderEntradasComprasView();
+      renderDevolucoesView();
       updateCharts();
       updateInsights();
     }
