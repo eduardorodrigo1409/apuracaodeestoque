@@ -232,6 +232,9 @@ const FUNCOES = [
   // Itens 6, 7 e 8 aprovados em 2026-12-30
   'filtrarPlanejamentoTela',
   'getMesesRecentesPorDias',
+  // Card Devolucoes + leitor Mes Fechado (2027-01-02)
+  'detectarColunasNovoMes',
+  'calcularResumoDevolucoes',
 ];
 
 const codigoExtraido = [
@@ -1972,5 +1975,37 @@ describe('item 8 — exportação do Planejamento respeita o filtro da tela', ()
     const corpo = trecho.slice(0, trecho.indexOf('function formatUnidadesVendidas'));
     assert.ok(corpo.includes('filtrarPlanejamentoTela('));
     assert.ok(corpo.includes("temFiltroTela ? '_filtrado' : ''"));
+  });
+});
+
+
+describe('card Devoluções + leitor Mês Fechado (2027-01-02)', () => {
+  it('Mês Fechado lê devolução de VENDAS, não a de compras zerada', () => {
+    const header = ['Código','Descrição','Vlr. Compras','% Total Compras','Qtd. Neg. Compras','Vlr. Dev. Compras','% Total Dev. Compras','Qtd. Neg. Dev. Compras','Vlr. Vendas','% Total Vendas','Qtd. Neg. Vendas','Vlr. Dev. Vendas','% Total Dev. Vendas','Qtd. Neg. Dev. Vendas'];
+    const col = api.detectarColunasNovoMes(header);
+    assert.equal(header[col.colFat], 'Vlr. Vendas');
+    assert.equal(header[col.colQtd], 'Qtd. Neg. Vendas');
+    assert.equal(header[col.colDevVal], 'Vlr. Dev. Vendas');
+    assert.equal(header[col.colDevQtd], 'Qtd. Neg. Dev. Vendas');
+  });
+
+  it('resumo soma ValorDevolucao e calcula % sobre o bruto', () => {
+    // Dezembro/2026 real: bruto 2.098.378,70 - dev 125.396,22 = líquido 1.972.982,48
+    const lista = [
+      { ValorDevolucao: 100000 },
+      { ValorDevolucao: 25396.22 },
+      { ValorDevolucao: 0 },
+      {},
+    ];
+    const r = api.calcularResumoDevolucoes(lista, 1972982.48);
+    assert.ok(Math.abs(r.valor - 125396.22) < 0.001);
+    assert.equal(r.skus, 2);
+    assert.ok(Math.abs(r.percentualBruto - 5.975) < 0.01);
+  });
+
+  it('sem devolução, percentual é zero (sem divisão por zero)', () => {
+    const r = api.calcularResumoDevolucoes([], 0);
+    assert.equal(r.valor, 0);
+    assert.equal(r.percentualBruto, 0);
   });
 });

@@ -907,7 +907,7 @@
       <!-- ===================================================================== -->
       <div id="content-visao-geral" class="hidden space-y-6">
 
-        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           <div onclick="switchTab('entradas-compras')" class="glass-card rounded-2xl p-5 transition-all border border-cyan-500/30 cursor-pointer hover:border-cyan-400" title="Clique para abrir a aba Entradas">
             <div class="flex items-center justify-between text-brand-muted mb-3">
               <span class="text-xs font-semibold uppercase tracking-wider text-cyan-300">ENTRADAS (COMPRAS)</span>
@@ -934,6 +934,20 @@
               <span class="text-xs font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">Giro</span>
             </div>
             <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-faturamento">saídas confirmadas no período</p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 transition-all border border-rose-500/30">
+            <div class="flex items-center justify-between text-brand-muted mb-3">
+              <span class="text-xs font-semibold uppercase tracking-wider text-rose-400">DEVOLUÇÕES NO PERÍODO</span>
+              <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
+                <i class="fa-solid fa-rotate-left text-sm"></i>
+              </div>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span class="text-2xl font-extrabold text-rose-400 tracking-tight" id="kpi-devolucoes">R$ 0,00</span>
+              <span class="text-xs font-medium text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full" id="kpi-devolucoes-pct">0% do bruto</span>
+            </div>
+            <p class="text-[11px] text-brand-muted mt-3" id="kpi-sub-devolucoes">devoluções de vendas já descontadas das saídas</p>
           </div>
 
           <div class="glass-card rounded-2xl p-5 transition-all">
@@ -2332,6 +2346,26 @@
       document.getElementById('modalNovoMes').classList.add('hidden');
     }
 
+    // Colunas do giro para o Mes Fechado, reaproveitando a deteccao da
+    // importacao principal (devolucao de vendas separada da de compras).
+    function detectarColunasNovoMes(row) {
+      const col = detectarColunasPlanilha(row);
+      return {
+        colCod: col.colCod, colProd: col.colProd, colFat: col.colFat,
+        colQtd: col.colQtd, colDevVal: col.colDevVal, colDevQtd: col.colDevQtd
+      };
+    }
+
+    // Resumo do card Devolucoes: valor devolvido de vendas no periodo e
+    // quanto ele representa das saidas brutas (liquido + devolucao).
+    function calcularResumoDevolucoes(lista, totalFatLiquido) {
+      const valor = (lista || []).reduce((acc, p) => acc + (Number(p.ValorDevolucao) || 0), 0);
+      const skus = (lista || []).filter(p => (Number(p.ValorDevolucao) || 0) > 0).length;
+      const bruto = (Number(totalFatLiquido) || 0) + valor;
+      const percentualBruto = bruto > 0 ? (valor / bruto) * 100 : 0;
+      return { valor, skus, percentualBruto };
+    }
+
     async function lerPlanilhaProdutosNovoMes(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2342,49 +2376,20 @@
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
         const rawRows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
+        // Mesma deteccao de colunas da importacao Estoque & Giro Atual:
+        // distingue devolucao de VENDAS da de compras (o leitor antigo
+        // pegava "Vlr. Dev. Compras", zerada, e o mes entrava bruto).
         let colCod = -1, colProd = -1, colFat = -1, colQtd = -1, colDevVal = -1, colDevQtd = -1, headerRowIdx = 0;
         for (let r = 0; r < Math.min(20, rawRows.length); r++) {
-          const row = rawRows[r] || [];
-          let foundCod = -1, foundProd = -1, foundFat = -1, foundQtd = -1, foundDevVal = -1, foundDevQtd = -1;
-          row.forEach((cell, c) => {
-            const val = String(cell || '').toLowerCase().trim();
-            const isDev = val.includes('dev');
-            if ((val.includes('produto') || val.includes('prod')) && (val.includes('cód') || val.includes('cod'))) {
-              foundCod = c;
-            } else if ((val === 'código' || val === 'codigo') && foundCod === -1) {
-              foundCod = c;
-            }
-            if (val.includes('descriç') || val.includes('descric') || val === 'produto') {
-              foundProd = c;
-            }
-            if (isDev) {
-              if ((val.includes('faturam') || val.includes('venda') || val.includes('vlr') || val.includes('valor') || val.includes('total')) && foundDevVal === -1) {
-                foundDevVal = c;
-              }
-              if ((val.includes('qtd') || val.includes('quantidade')) && foundDevQtd === -1) {
-                foundDevQtd = c;
-              }
-            } else {
-              if (val.includes('vlr. vendas') || val.includes('faturam') || val.includes('total r$')) {
-                foundFat = c;
-              } else if ((val.includes('venda') || val === 'valor') && foundFat === -1) {
-                foundFat = c;
-              }
-              if (val.includes('qtd. neg. vendas') || val === 'quantidade') {
-                foundQtd = c;
-              } else if (val.includes('qtd') && foundQtd === -1) {
-                foundQtd = c;
-              }
-            }
-          });
-          if (foundProd !== -1 && (foundFat !== -1 || foundQtd !== -1)) {
+          const col = detectarColunasNovoMes(rawRows[r] || []);
+          if (col.colProd !== -1 && (col.colFat !== -1 || col.colQtd !== -1)) {
             headerRowIdx = r;
-            colCod = foundCod;
-            colProd = foundProd;
-            colFat = foundFat;
-            colQtd = foundQtd;
-            colDevVal = foundDevVal;
-            colDevQtd = foundDevQtd;
+            colCod = col.colCod;
+            colProd = col.colProd;
+            colFat = col.colFat;
+            colQtd = col.colQtd;
+            colDevVal = col.colDevVal;
+            colDevQtd = col.colDevQtd;
             break;
           }
         }
@@ -2928,7 +2933,7 @@
             Estoque: locais['SEMI ACABADO EM BOBINA'].estoque,
             ValorEstoque: locais['SEMI ACABADO EM BOBINA'].valor,
             Faturamento: 0, Quantidade: 0, 'Peso (kg)': 0,
-            ValorCompra: 0, QtdCompra: 0, PesoCompra: 0, QtdDevolucao: 0
+            ValorCompra: 0, QtdCompra: 0, PesoCompra: 0, QtdDevolucao: 0, ValorDevolucao: 0
           };
           atual = {
             ...atual,
@@ -5158,9 +5163,10 @@
               // regra quando a coluna de peso devolvido não vem preenchida.
               const ehVergalhaoFio = isVergalhaoOuFioMaquina(grupo, nome);
               const devQtd = colDevQtd !== -1 ? parseNumericValue(row[colDevQtd]) : 0;
+              const devValVendas = colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0;
               const liquidos = calcularValoresLiquidosImportacao({
                 fatBruto: colFat !== -1 ? parseNumericValue(row[colFat]) : 0,
-                devVal: colDevVal !== -1 ? parseNumericValue(row[colDevVal]) : 0,
+                devVal: devValVendas,
                 qtdBruta: colQtd !== -1 ? parseNumericValue(row[colQtd]) : 0,
                 devQtd,
                 pesoBruto: colPeso !== -1 ? parseNumericValue(row[colPeso]) : 0,
@@ -5211,6 +5217,7 @@
                   QtdCompra: compraQtd,
                   PeriodoCompra: periodoEntradaAtual,
                   QtdDevolucao: devQtd,
+                  ValorDevolucao: devValVendas,
                   PesoUnitarioSankhya: pesoUnitSankhya > 0 ? pesoUnitSankhya : null,
                   Estoque: est,
                   CustoPosicao: custo,
@@ -5232,6 +5239,7 @@
                 itemMap[key].QtdCompra = (itemMap[key].QtdCompra || 0) + compraQtd;
                 if (periodoEntradaAtual) itemMap[key].PeriodoCompra = periodoEntradaAtual;
                 itemMap[key].QtdDevolucao = (itemMap[key].QtdDevolucao || 0) + devQtd;
+                itemMap[key].ValorDevolucao = (itemMap[key].ValorDevolucao || 0) + devValVendas;
                 if (pesoUnitSankhya > 0) itemMap[key].PesoUnitarioSankhya = pesoUnitSankhya;
 
                 if (grupo && grupo !== 'GERAL' && itemMap[key].Grupo === 'GERAL') itemMap[key].Grupo = grupo;
@@ -5488,6 +5496,15 @@
       document.getElementById('kpi-sub-faturamento').innerText = incluirSucataBobina
         ? `${rawGroups.length} grupos ativos no período`
         : `${rawGroups.length} grupos ativos (sem sucata e Bobina CA 60)`;
+      const resumoDev = calcularResumoDevolucoes(rawProducts, totalFat);
+      const kpiDevEl = document.getElementById('kpi-devolucoes');
+      const kpiDevPctEl = document.getElementById('kpi-devolucoes-pct');
+      const kpiSubDevEl = document.getElementById('kpi-sub-devolucoes');
+      if (kpiDevEl) kpiDevEl.innerText = formatBRL(resumoDev.valor);
+      if (kpiDevPctEl) kpiDevPctEl.innerText = `${resumoDev.percentualBruto.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do bruto`;
+      if (kpiSubDevEl) kpiSubDevEl.innerText = resumoDev.valor > 0
+        ? `${resumoDev.skus} SKUs com devolução • já descontado das saídas`
+        : 'devoluções de vendas já descontadas das saídas';
       document.getElementById('kpi-peso').innerText = formatKG(totalWeight);
       document.getElementById('kpi-margem-kg').innerText = formatBRL(precoMedioKgGlobal) + '/kg';
       document.getElementById('kpi-estoque-parado-val').innerText = formatBRL(totalDeadstockVal);
